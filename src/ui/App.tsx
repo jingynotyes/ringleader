@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Engine } from '../engine/engine';
+import { audio } from '../audio/audio';
+import type { DraftOption, EngineApi, EngineEvent, Phase, RunConfig, RunSummary, Settings } from '../types';
+import { applyRun, getSave, setSave, unlockedProps, useSave, type RunResult } from '../meta/save';
+import { dailyConfig, dailyFor } from '../meta/daily';
+import { Title, type PanelId } from './Title';
+import { Panel } from './Panel';
+import { Hud } from './Hud';
+import { Draft } from './Draft';
+import { PauseMenu, Victory } from './Overlays';
+import { EndScreen } from './End';
+import { calm } from './bits';
+
+declare global { interface Window { __ringleader?: { engine: EngineApi } } }
+
+export function App() {
+  const save = useSave();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [engine, setEngine] = useState<EngineApi | null>(null);
+  const [phase, setPhase] = useState<Phase>('attract');
+  const [draft, setDraft] = useState<{ options: DraftOption[]; rerolls: number; deal: number } | null>(null);
+  const [victory, setVictory] = useState(false);
+  const [end, setEnd] = useState<{ summary: RunSummary; result: RunResult } | null>(null);
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  const lastCfg = useRef<RunConfig | null>(null);
+  // Listeners registered once read the latest state from here.
+  const live = useRef({ phase, panel, victory, end });
+  useLayoutEffect(() => { live.current = { phase, panel, victory, end }; });
+
+  const begin = useCallback((cfg: RunConfig) => {
+    const e = window.__ringleader?.engine;
+    if (!e) return;
+    audio.unlock();
+    lastCfg.current = cfg;
+    setEnd(null); setVictory(false); setDraft(null); setPanel(null);
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    e.startRun(cfg);
+    if (cfg.tutorial) setSave((s) => ({ ...s, seenTutorial: true }));
+  }, []);
+  const play = useCallback(() => {
+    const s = getSave();
+    begin({ char: s.char, ribbon: s.ribbon, billing: s.billing, pool: unlockedProps(s), seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], tutorial: !s.seenTutorial });
+  }, [begin]);
+  const playDaily = useCallback(() => begin(dailyConfig(dailyFor(), getSave())), [begin]);
+  const replay = useCallback(() => {
+    // The daily keeps its seed on retry. Anything else gets a new shuffle and any fresh unlocks.
+    if (lastCfg.current?.daily) begin({ ...lastCfg.current, ribbon: getSave().ribbon }); else play();
+  }, [begin, play]);
+  const toMenu = useCallback(() => {
+    setEnd(null); setVictory(false); setDraft(null); setPanel(null);
+    window.__ringleader?.engine.quit();
+  }, []);
+
+  // Keyboard. Registered before the engine exists so that one Escape press cannot both pause and resume.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const { phase: p, panel: pan, victory: vic, end: over } = live.current;
+      const el = document.activeElement as HTMLElement | null;
+      const onControl = !!el && /^(BUTTON|INPUT|SELECT|A)$/.test(el.tagName);
+      const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+      if (p === 'playing' && !vic && !over) {
+        // A focused button must never swallow the dash key.
+        if (onControl) { el.blur(); e.preventDefault(); }
+        return;
+      }
+      if (e.repeat || document.querySelector('[data-capturing]')) return;
+      if (pan) { if (e.code === 'Escape') { eat(); audio.play('click'); setPanel(null); } return; }
+      if (over) {
+        if (e.code === 'KeyR' || (e.code === 'Enter' && !onControl)) { eat(); replay(); }
+        else if (e.code === 'Escape') { eat(); toMenu(); }
+      } else if (p === 'paused' && !vic) {
+        if (e.code === 'Escape' || e.code === getSave().settings.bindings.pause) { eat(); window.__ringleader?.engine.resume(); }
+      } else if (p === 'attract' && e.code === 'Enter' && !onControl) { eat(); play(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [play, replay, toMenu]);
+
+  useEffect(() => {
+    const e: EngineApi = new Engine(canvas.current!, getSave().settings);
+    window.__ringleader = { engine: e };
+    const s = getSave().settings;
+    audio.setVolumes(s.music, s.sfx);
+    let deal = 0;
+    const off = e.on((ev: EngineEvent) => {
+      if (ev.type === 'phase') {
+        setPhase(ev.phase);
+        if (ev.phase === 'attract') audio.music('menu');
+        else if (ev.phase === 'draft') audio.music('draft');
+        else if (ev.phase === 'dying') audio.music('none');
+        else if (ev.phase === 'over') audio.music('menu');
+        if (ev.phase !== 'draft') setDraft(null);
+      } else if (ev.type === 'draft') setDraft({ options: ev.options, rerolls: ev.rerolls, deal: ++deal });
+      else if (ev.type === 'victory') setVictory(true);
+      else if (ev.type === 'runEnd') {
+        const result = applyRun(getSave(), ev.summary);
+        setSave(result.save);
+        setVictory(false);
+        setEnd({ summary: ev.summary, result });
+      }
+    });
+    setPhase(e.phase);
+    setEngine(e);
+    const wake = () => {
+      audio.unlock();
+      if (e.phase === 'attract') audio.music('menu');
+      removeEventListener('pointerdown', wake); removeEventListener('keydown', wake);
+    };
+    addEventListener('pointerdown', wake); addEventListener('keydown', wake);
+    const title = document.title;
+    const vis = () => { document.title = document.hidden ? 'The bears are loose' : title; };
+    document.addEventListener('visibilitychange', vis);
+    return () => { off(); e.destroy(); vis(); document.removeEventListener('visibilitychange', vis); removeEventListener('pointerdown', wake); removeEventListener('keydown', wake); };
+  }, []);
+
+  useEffect(() => { if (phase !== 'attract' || engine) audio.duck(phase === 'paused' && !victory); }, [phase, victory, engine]);
+
+  const onSettings = useCallback((next: Settings) => {
+    setSave((s) => ({ ...s, settings: next }));
+    window.__ringleader?.engine.applySettings(next);
+    audio.setVolumes(next.music, next.sfx);
+  }, []);
+
+  const still = useMemo(calm, [save.settings.reducedFx]);
+  const menu = phase === 'attract' && !end;
+  return (
+    <div className={`app${still ? ' still' : ''}`}>
+      <canvas ref={canvas} className="stage" aria-label="The circus ring" />
+      {engine && menu && <Title save={save} hidden={!!panel} onPlay={play} open={setPanel} />}
+      {engine && !menu && !end && <Hud engine={engine} quiet={phase === 'draft' || victory} held={phase === 'paused'} />}
+      {engine && phase === 'draft' && draft && <Draft key={draft.deal} {...draft} onPick={(id) => engine.pickProp(id)} onReroll={() => engine.reroll()} />}
+      {engine && phase === 'paused' && !victory && !end && <PauseMenu hidden={!!panel} onResume={() => engine.resume()} onRestart={replay} onSettings={() => setPanel('settings')} onQuit={toMenu} />}
+      {engine && victory && !end && <Victory score={engine.hud.score} onChoose={(go) => { setVictory(false); engine.encore(go); }} />}
+      {end && <EndScreen {...end} hidden={!!panel} onReplay={replay} onMenu={toMenu} />}
+      {panel && <Panel id={panel} save={save} onClose={() => setPanel(null)} onSettings={onSettings} onDaily={playDaily} />}
+    </div>
+  );
+}

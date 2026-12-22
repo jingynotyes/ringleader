@@ -1,0 +1,103 @@
+/* Heads-up display. The engine keeps 64px above and 56px below the ring clear for it. */
+.hud { position: absolute; inset: 0; pointer-events: none; transition: opacity .2s; z-index: 1; font-variant-numeric: tabular-nums; }
+.hud.quiet { opacity: 0; }
+.hud button { pointer-events: auto; } .hud.quiet button { pointer-events: none; }
+.hud-score, .hud-line, .hud-combo, .hud-dash, .coach, .toast { paint-order: stroke; -webkit-text-stroke: 6px var(--ink); }
+.hud-score { position: absolute; left: var(--l); top: calc(var(--t) - 4px); display: flex; align-items: center; gap: 16px; }
+.hud-score > b { font: 400 40px/1.1 var(--display); text-shadow: 0 4px 0 var(--ink); }
+.hud-tickets { display: inline-flex; align-items: center; gap: 6px; font-size: 23px; font-weight: 800; } .hud-tickets i { font-style: normal; } .hud-tickets svg { flex: none; }
+
+.hud-act { position: absolute; top: calc(var(--t) - 6px); left: 50%; width: min(460px, 38vw); transform: translateX(-50%); display: flex; align-items: center; }
+.hud-clock { flex: none; width: 74px; height: 54px; display: grid; place-items: center; background: var(--cream); color: var(--ink); border: 4px solid var(--ink); box-shadow: 0 4px 0 var(--ink); z-index: 1; }
+.hud-clock b { font: 400 29px/1 var(--display); }
+.hud-clock.urgent { background: var(--tomato); color: var(--cream); animation: tick .5s infinite alternate var(--out); } @keyframes tick { to { transform: scale(1.14) rotate(-3deg); } }
+.hud-clock.late { background: var(--ink); color: var(--mustard); border-color: var(--tomato); } .hud-clock.late b { font-size: 22px; animation: blinkout .5s steps(2) infinite; } @keyframes blinkout { 50% { opacity: .35; } }
+.hud-quota { flex: 1; min-width: 0; margin-left: -4px; }
+.hud-line { display: flex; justify-content: space-between; gap: 10px; font-size: 20px; font-weight: 700; line-height: 1; padding: 0 2px 5px 12px; white-space: nowrap; } .hud-line span:first-child { overflow: hidden; text-overflow: ellipsis; padding-left: 4px; margin-left: -4px; }
+.hud-bar { height: 24px; border: 4px solid var(--ink); background: var(--plum); overflow: hidden; box-shadow: 0 4px 0 var(--ink); }
+.hud-bar i { display: block; height: 100%; background: var(--mustard); transform-origin: left; transform: scaleX(0); transition: transform .18s var(--out); }
+.near .hud-bar i { background: var(--mint); } .boss .hud-bar i { background: var(--tomato); } .boss .hud-line span:first-child { font: 400 19px/1 var(--display); }
+
+.hud-pause { position: absolute; right: var(--r); top: calc(var(--t) - 6px); width: 48px; height: 48px; display: grid; place-items: center; background: var(--cream); color: var(--ink); border: 4px solid var(--ink); box-shadow: 0 4px 0 var(--ink); } .hud-pause:hover { background: var(--mustard); }
+.hud-combo { position: absolute; right: calc(var(--r) + 66px); top: calc(var(--t) - 8px); text-align: right; opacity: 0; transition: opacity .15s; display: grid; grid-template-columns: auto auto; column-gap: 7px; align-items: baseline; }
+.hud-combo.on { opacity: 1; } .hud-combo b { font: 400 36px/1.05 var(--display); color: var(--butter); display: inline-block; } .hud-combo.hot b { color: var(--tomato); -webkit-text-stroke-color: var(--cream); } .hud-combo span { font-size: 20px; font-weight: 700; }
+.hud-drain { grid-column: 1 / -1; height: 11px; border: 3px solid var(--ink); background: var(--ink); } .hud-drain i { display: block; height: 100%; background: var(--cream); transform-origin: right; }
+
+.hud-body { position: absolute; left: var(--l); bottom: calc(var(--b) - 6px); display: flex; align-items: flex-end; gap: 20px; }
+.hud-hats { display: flex; } .hud-hats canvas { margin-right: -5px; filter: drop-shadow(2px 0 var(--cream)) drop-shadow(-2px 0 var(--cream)) drop-shadow(0 2px var(--cream)) drop-shadow(0 -2px var(--cream)); } .hud-hats .gone { filter: brightness(0); opacity: .45; } .hud-hats.ouch { animation: ouch .4s; } @keyframes ouch { 0%, 60% { transform: translateX(-9px) rotate(-5deg); } 30%, 90% { transform: translateX(9px) rotate(5deg); } }
+.hud-dash { font-weight: 700; font-size: 20px; line-height: 1; padding-bottom: 3px; } .hud-dash div { width: 104px; height: 15px; border: 3px solid var(--ink); background: var(--plum); margin-top: 3px; } .hud-dash i { display: block; height: 100%; background: var(--sky); transform-origin: left; } .dash-ready .hud-dash i { background: var(--mint); } .dash-ready .hud-dash { color: var(--mint); }
+.hud-props { position: absolute; right: var(--r); bottom: calc(var(--b) - 6px); display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 5px; max-width: 34vw; }
+.hud-prop { appearance: none; position: relative; width: 42px; height: 42px; padding: 0; display: grid; place-items: center; background: var(--cream); border: 3px solid var(--ink); } .hud-prop.r-rare { background: var(--mint); } .hud-prop.r-legendary { background: var(--mustard); }
+.hud-prop b { position: absolute; right: -4px; bottom: -4px; font: 800 15px/1 var(--text); background: var(--ink); color: var(--cream); padding: 1px 4px 2px; }
+.tip { position: absolute; right: 0; bottom: calc(100% + 8px); width: 250px; background: var(--paper); color: var(--ink); border: 4px solid var(--ink); padding: 9px 12px 11px; box-shadow: 0 5px 0 var(--ink); line-height: 1.2; } .tip b { display: block; font: 400 19px/1.1 var(--display); margin-bottom: 3px; }
+.hud-touch { display: none; appearance: none; padding: 0; position: absolute; right: calc(var(--r) + 4px); bottom: calc(var(--b) + 54px); width: 96px; height: 96px; border-radius: 50%; background: var(--tomato); color: var(--cream); border: 5px solid var(--ink); font: 400 20px/1 var(--display); box-shadow: 0 7px 0 var(--ink); opacity: .55; touch-action: none; }
+.dash-ready .hud-touch { opacity: .95; } .hud-touch:active { transform: translateY(5px); box-shadow: 0 2px 0 var(--ink); }
+@media (pointer: coarse) { .hud-touch { display: block; } .hud-dash { display: none; } }
+
+.held .hud-low, .held .hand, .held .intro, .held .hud-touch { visibility: hidden; }
+
+/* Hand banner: the poker payoff. */
+.hand { position: absolute; width: max-content; left: 50%; top: 78px; translate: -50% 0; text-align: center; white-space: nowrap; --fs: 34px; animation: handin .22s var(--pop), handout .2s 1s forwards; }
+.hand.t0 { --fs: 28px; } .hand.t2 { --fs: 42px; } .hand.t3 { --fs: 54px; animation-delay: 0s, 1.120s; } .hand.t4 { --fs: 68px; animation-delay: 0s, 1.200s; } .hand.t5 { --fs: 86px; animation-delay: 0s, 1.400s; }
+@keyframes handin { from { transform: scale(.4) rotate(-5deg); opacity: 0; } } @keyframes handout { to { transform: translateY(-26px) scale(.9); opacity: 0; } }
+.hand h2 { font-size: var(--fs); color: var(--cream); paint-order: stroke; -webkit-text-stroke: .2em var(--ink); text-shadow: 0 .11em 0 var(--ink); }
+.hand.t3 h2 { color: var(--butter); } .hand.t4 h2 { color: var(--mustard); } .hand.t5 h2 { color: var(--tomato); -webkit-text-stroke-color: var(--cream); text-shadow: 0 .13em 0 var(--ink); transform: rotate(-2deg); }
+.sum { display: inline-flex; align-items: center; margin-top: 7px; font: 400 calc(15px + var(--fs) * .28)/1 var(--display); }
+.sum b, .sum i { font-weight: 400; font-style: normal; border: 4px solid var(--ink); padding: 5px 11px 8px; } .sum .chips { background: var(--sky); color: var(--ink); } .sum i { border-inline: 0; background: var(--ink); padding-inline: 5px; } .sum .mult { background: var(--tomato); }
+.sum .total { background: var(--cream); color: var(--ink); margin-left: -4px; font-size: 1.300em; padding: 5px 15px 9px; box-shadow: 0 6px 0 var(--ink); animation: slam .3s .33s cubic-bezier(.3, 0, .3, 1.5) backwards; } @keyframes slam { from { transform: scale(2.300) rotate(6deg); opacity: 0; } }
+.flair { font-weight: 800; font-size: 24px; color: var(--mint); margin-top: 7px; paint-order: stroke; -webkit-text-stroke: 6px var(--ink); } .cough { font-size: 22px; font-weight: 700; paint-order: stroke; -webkit-text-stroke: 6px var(--ink); }
+
+.intro { position: absolute; inset: 21% 0 auto; text-align: center; padding: 0 14px; animation: introin .3s var(--pop), introout .25s 1.380s forwards; paint-order: stroke; }
+@keyframes introin { from { transform: scale(1.700); opacity: 0; } } @keyframes introout { to { transform: scale(.92); opacity: 0; } }
+.intro p { font-size: 32px; font-weight: 800; -webkit-text-stroke: 7px var(--ink); paint-order: stroke; } .intro h2 { font-size: clamp(44px, 8.500vw, 120px); -webkit-text-stroke: .13em var(--ink); paint-order: stroke; text-shadow: 0 .09em 0 var(--ink); }
+.intro.boss { inset: 18% 0 auto; animation-delay: 0s, 2s; } .intro.boss h2 { color: var(--tomato); -webkit-text-stroke-color: var(--cream); } .intro .line-said { text-wrap: balance; font-size: 26px; margin-top: 16px; }
+
+.hud-low { position: absolute; left: 50%; bottom: calc(var(--b) - 4px); transform: translateX(-50%); width: min(560px, 44vw); display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; }
+.toast { font-size: 23px; font-weight: 800; animation: rise .25s var(--out); } .coach { font-size: 25px; font-weight: 700; line-height: 1.15; text-wrap: balance; color: var(--ink); -webkit-text-stroke: 0; background: var(--mustard); border: 4px solid var(--ink); padding: 7px 18px 10px; box-shadow: 0 5px 0 var(--ink); animation: rise .25s var(--out); }
+.note { background: var(--tomato); border: 4px solid var(--ink); padding: 9px 30px 11px; box-shadow: 0 6px 0 var(--ink); animation: noteIn .3s var(--pop); clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 50%, 100% 100%, 0 100%, 15px 50%); } @keyframes noteIn { from { transform: scaleX(.1); } }
+.note h3 { font-size: 31px; } .note p { font-size: 20px; font-weight: 700; } .note.late { background: var(--ink); color: var(--mustard); } .note.clear { background: var(--mint); color: var(--ink); }
+
+/* Draft */
+.draft { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(14px, 3.200vh, 34px); padding: 14px; background: #1a1230b8; animation: fade .2s; }
+.draft h2 { font-size: clamp(34px, 5.600vw, 72px); text-shadow: 0 6px 0 var(--ink); animation: rise .3s var(--out); }
+.deal { display: flex; gap: clamp(14px, 2.400vw, 34px); justify-content: center; }
+.card { width: clamp(200px, 21vw, 290px); color: var(--ink); --edge: var(--tomato); --art: var(--butter); transform: rotate(calc(var(--n) * 2.500deg)) translateY(calc(var(--n) * var(--n) * 8px)); animation: deal .42s calc(80ms + var(--i) * 110ms) cubic-bezier(.2, 1.250, .4, 1) backwards; transition: transform .16s var(--pop); }
+@keyframes deal { from { transform: translate(calc(var(--n) * -60%), 110vh) rotate(calc(24deg - var(--i) * 20deg)); } }
+.card:hover, .card:focus-visible { transform: translateY(-14px) rotate(0) scale(1.040); z-index: 1; }
+.card-in { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--paper); border: 5px solid var(--ink); box-shadow: 0 11px 0 var(--ink); }
+.card-art { position: relative; display: grid; place-items: center; height: clamp(120px, 25vh, 196px); overflow: hidden; background: var(--art); border-bottom: 5px solid var(--ink); } .card-art canvas { position: relative; }
+.card-text { display: flex; flex-direction: column; flex: 1; gap: 8px; padding: 14px 16px 13px; text-align: center; }
+.card strong { font: 400 clamp(22px, 2.200vw, 29px)/1 var(--display); text-wrap: balance; } .card-desc { font-size: 21px; line-height: 1.18; text-wrap: balance; margin-bottom: auto; padding-bottom: 6px; }
+.card-foot { display: flex; justify-content: space-between; align-items: baseline; border-top: 3px solid; padding-top: 7px; font-size: 18px; font-weight: 700; } .card-foot em { font-style: normal; font-weight: 800; color: var(--rust); }
+.card kbd { position: absolute; left: -12px; top: -14px; font: 400 20px/1 var(--display); padding: 7px 0 9px; width: 36px; background: var(--cream); border-width: 4px; margin: 0; }
+.card.r-rare { --art: var(--sky); } .card.r-rare .card-art { background: repeating-linear-gradient(90deg, #58b9e8 0 22px, #8fd2f2 22px 44px); } .card.r-rare .card-foot em { color: #17608a; }
+.card.r-legendary .card-in { background: var(--night); color: var(--cream); outline: 5px solid var(--mustard); } .card.r-legendary strong { color: var(--mustard); } .card.r-legendary .card-foot em { color: var(--tomato); font: 400 18px/1 var(--display); }
+.card.r-legendary .card-art::before { content: ''; position: absolute; inset: -80%; background: repeating-conic-gradient(var(--tomato) 0 10deg, var(--mustard) 10deg 20deg); animation: spin 26s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } }
+.card.r-legendary { animation: deal .42s calc(80ms + var(--i) * 110ms) cubic-bezier(.2, 1.250, .4, 1) backwards, brag .5s calc(560ms + var(--i) * 110ms) var(--pop); } @keyframes brag { 40% { transform: scale(1.120) rotate(-3deg); } }
+.draft.done .card { transform: translateY(110vh) rotate(16deg); transition: transform .32s cubic-bezier(.6, 0, 1, .7); } .draft.done .card.chosen { transform: scale(1.120); transition: transform .2s var(--pop); }
+.reroll { font-size: 24px; font-weight: 800; padding: 10px 8px; min-height: 44px; } .reroll:hover:not(:disabled) { color: var(--mustard); } .reroll:disabled { opacity: .65; } .reroll small { font-size: 19px; font-weight: 600; }
+.draft.done .reroll, .draft.done h2 { opacity: 0; }
+
+/* Pause and victory */
+.pause, .victory { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; background: #1a1230b8; animation: fade .15s; }
+.pause[inert] { visibility: hidden; } .pause h2 { font-size: clamp(44px, 8vw, 104px); text-shadow: 0 8px 0 var(--ink); margin-bottom: 16px; } .pause .slab { font-size: 42px; margin-bottom: 12px; } .pause .line:hover { transform: none; }
+.victory { background: #1a123099; } .victory > p { font-size: 27px; font-weight: 700; } .victory h2 { font-size: clamp(46px, 9vw, 124px); color: var(--mustard); -webkit-text-stroke: .13em var(--ink); paint-order: stroke; text-shadow: 0 .08em 0 var(--tomato), 0 .15em 0 var(--ink); animation: introin .4s var(--pop); }
+.victory .victory-score { font: 400 clamp(40px, 6vw, 72px)/1.200 var(--display); } .victory .row { justify-content: center; margin: 8px 0; }
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .hud-score { top: calc(var(--t) - 9px); left: 12px; } .hud-score > b { font-size: 31px; }
+  .hud-pause { right: 12px; top: calc(var(--t) - 8px); width: 44px; height: 44px; }
+  .hud-act { left: 12px; right: 66px; width: auto; transform: none; top: calc(var(--t) + 31px); } .hud-clock { width: 60px; height: 45px; } .hud-clock b { font-size: 23px; } .hud-clock.late b { font-size: 18px; } .hud-line { font-size: 17px; padding-bottom: 3px; } .hud-bar { height: 21px; } .boss .hud-line span:first-child { font-size: 15px; }
+  .hud-combo { right: 68px; top: calc(var(--t) - 9px); column-gap: 5px; } .hud-combo b { font-size: 27px; } .hud-combo span { font-size: 17px; } .hud-drain { height: 9px; }
+  .hud-body { left: 10px; } .hud-props { right: 10px; max-width: 54vw; } .hud-hats canvas { width: 34px !important; height: 34px !important; } .hud-prop { width: 38px; height: 38px; }
+  .hand { top: 104px; } .hand.t0 { --fs: 24px; } .hand.t1 { --fs: 27px; } .hand.t2 { --fs: 31px; } .hand.t3 { --fs: 37px; } .hand.t4 { --fs: 42px; } .hand.t5 { --fs: 40px; } .hand.t5 h2 { white-space: normal; width: 98vw; }
+  .hud-low { left: 10px; transform: none; bottom: calc(var(--b) + 42px); width: calc(100vw - 134px); } .coach { font-size: 21px; padding-inline: 12px; } .note { padding-inline: 24px; } .note h3 { font-size: 24px; } .intro h2 { font-size: 14vw; } .pause h2 { font-size: 14vw; } .pause .slab { font-size: 34px; }
+  .deal { flex-direction: column; width: 100%; gap: 20px; } .card { width: min(100%, 420px); margin: 0 auto; transform: rotate(calc(var(--n) * -.8deg)); } .card-in { flex-direction: row; min-height: 142px; box-shadow: 0 7px 0 var(--ink); } .card-art { width: 118px; flex: none; height: auto; border-bottom: 0; border-right: 5px solid var(--ink); } .card-art canvas { width: 98px !important; height: 98px !important; } .card-text { text-align: left; padding: 10px 13px; gap: 5px; } .card-desc { font-size: 19px; } .card strong { font-size: 22px; } .card-foot { font-size: 16px; padding-top: 4px; } .card kbd, .reroll kbd { display: none; } .draft h2 { font-size: 40px; }
+}
+@media (max-height: 520px) {
+  .hud-score > b { font-size: 31px; } .hud-tickets { font-size: 20px; } .hud-act { width: 40vw; } .hud-clock { width: 60px; height: 45px; } .hud-clock b { font-size: 23px; } .hud-clock.late b { font-size: 18px; } .hud-line { font-size: 17px; padding-bottom: 3px; } .hud-bar { height: 20px; } .hud-pause { width: 44px; height: 44px; } .hud-combo b { font-size: 27px; } .hud-combo span { font-size: 17px; } .hud-combo { right: calc(var(--r) + 56px); } .hud-drain { height: 9px; }
+  .hand { top: 62px; display: flex; align-items: center; gap: 10px; } .hand.t0, .hand.t1 { --fs: 20px; } .hand.t2 { --fs: 24px; } .hand.t3 { --fs: 28px; } .hand.t4 { --fs: 32px; } .hand.t5 { --fs: 36px; } .sum { margin-top: 0; } .sum b, .sum i { border-width: 3px; padding-block: 2px 4px; } .sum .total { padding: 3px 10px 5px; box-shadow: 0 4px 0 var(--ink); } .flair { margin: 0; font-size: 19px; } .hud-prop { width: 36px; height: 36px; } .hud-touch { width: 84px; height: 84px; font-size: 18px; }
+  .draft { gap: 20px; } .draft h2 { font-size: 27px; } .deal { gap: 20px; } .card { width: 236px; transform: rotate(calc(var(--n) * 1.500deg)); } .card:hover, .card:focus-visible { transform: translateY(-5px) scale(1.020); } .card-in { box-shadow: 0 6px 0 var(--ink); } .card-art { height: 80px; } .card-art canvas { width: 76px !important; height: 76px !important; } .card-text { padding: 8px 11px 7px; gap: 4px; } .card strong { font-size: 20px; } .card-desc { font-size: 17px; } .card-foot { font-size: 16px; padding-top: 4px; } .reroll { font-size: 20px; padding: 0 8px; } .card kbd { top: -10px; }
+  .pause { gap: 3px; } .pause h2 { font-size: 42px; margin-bottom: 6px; } .pause .slab { font-size: 28px; margin-bottom: 6px; } .pause .line { font-size: 24px; } .victory { gap: 5px; } .victory h2 { font-size: 50px; } .victory > p { font-size: 20px; } .victory .victory-score { font-size: 40px; }
+  .note h3 { font-size: 24px; } .note p { font-size: 17px; } .coach { font-size: 20px; }
+}

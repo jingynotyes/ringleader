@@ -1,0 +1,51 @@
+import { useRef, useState } from 'react';
+import { BILLINGS, CHARACTERS } from '../content';
+import { bestScore, knock, type Save } from '../meta/save';
+import { dailyFor, dateKey } from '../meta/daily';
+import { audio } from '../audio/audio';
+import { Btn, Emblem, Lockup, Ticket, fmt } from './bits';
+
+export type PanelId = 'daily' | 'dressing' | 'collection' | 'stats' | 'how' | 'settings';
+const KNOCKS: Record<number, string> = { 3: 'We are closed.', 6: 'Still closed.', 9: 'Please stop.', 11: 'I will count to thirteen.' };
+
+export function Title({ save, hidden, onPlay, open }: { save: Save; hidden: boolean; onPlay: () => void; open: (p: PanelId) => void }) {
+  const [say, setSay] = useState('');
+  const [bop, setBop] = useState(0);
+  const timer = useRef(0);
+  const best = bestScore(save);
+  const today = save.daily[dateKey()];
+  const onKnock = () => {
+    const won = knock();
+    const n = save.life.knocks + 1;
+    audio.play(won ? 'unlock' : 'honk');
+    setBop((b) => b + 1);
+    const line = won ? `${won.name}. Have 13 tickets and go away.` : n < 13 ? KNOCKS[n] : '';
+    if (line) { setSay(line); clearTimeout(timer.current); timer.current = window.setTimeout(() => setSay(''), won ? 5000 : 1800); }
+  };
+  return (
+    <main className="title" inert={hidden}>
+      <h1 className="title-name"><span className="sr">Ringleader</span><Lockup words={['RING', 'LEADER']} /></h1>
+      <div className="title-crest">
+        <button type="button" key={bop} className={`emblem${bop ? ' bop' : ''}`} onClick={onKnock} aria-label="The circus emblem"><Emblem size={96} live /></button>
+        <p role="status">{say || 'The animals are out. You cannot stop.'}</p>
+      </div>
+      <div className="title-foot">
+        <div className="title-go">
+          <Btn className="play" onClick={onPlay}><span>Play</span></Btn>
+          <p className="title-as">
+            {CHARACTERS[save.char].name}, {BILLINGS[save.billing].name.toLowerCase()} show
+            <br />{best > 0 ? <>Best score <b>{fmt(best)}</b></> : 'No experience necessary'}
+          </p>
+        </div>
+        <nav className="title-nav" aria-label="Menu">
+          <Btn className="line" onClick={() => open('daily')}>Daily show{!today && <em>{CHARACTERS[dailyFor().char].name}</em>}</Btn>
+          <Btn className="line" onClick={() => open('dressing')}>Dressing room{save.tickets > 0 && <Ticket n={save.tickets} />}</Btn>
+          <Btn className="line" onClick={() => open('collection')}>Collection</Btn>
+          <Btn className="line" onClick={() => open('stats')}>Stats</Btn>
+          <Btn className="line" onClick={() => open('how')}>How to play</Btn>
+          <Btn className="line" onClick={() => open('settings')}>Settings</Btn>
+        </nav>
+      </div>
+    </main>
+  );
+}
