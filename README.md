@@ -36,6 +36,8 @@ Keys can be rebound in settings.
 
 `npm run balance -- 40 barnaby` has the bot play 40 headless runs and prints how far it got.
 
+`npm run builds -- 60` has the bot draft and ride each kind of build (specialist, variety, daredevil, small rings) through the same 60 shows, to compare them. Tweak a prop, run it again, and see what moved.
+
 ## Checks
 
 `npm test` runs the regression tests and one headless show for every character, prop, mutator, boss and event. `npm run stress -- 200` plays 200 random shows and names any that break; the same number always gives the same show. Both run on every pull request.

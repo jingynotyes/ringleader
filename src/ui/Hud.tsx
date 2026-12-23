@@ -15,6 +15,7 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
   const slot = (k: Slot) => (n: HTMLElement | null) => { el.current[k] = n; };
   const [hats, setHats] = useState<[number, number]>([engine.hud.hats, engine.hud.maxHats]);
   const [props, setProps] = useState<PropId[]>([...engine.hud.props]);
+  const [tally, setTally] = useState(engine.hud.tally);
   const [hand, setHand] = useState<{ key: number; r: HandResult } | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [intro, setIntro] = useState<Intro | null>(null);
@@ -85,6 +86,7 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
       text('tickets', fmt(h.tickets));
       put('hats', h.hats * 100 + h.maxHats, () => setHats([h.hats, h.maxHats]));
       put('props', h.props.join(), () => setProps([...h.props]));
+      put('tally', h.tally, setTally);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -118,7 +120,7 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
           const n = props.filter((p) => p === id).length;
           return <button type="button" key={id} tabIndex={-1} className={`hud-prop r-${PROPS[id].rarity}`} aria-label={`${PROPS[id].name}. ${PROPS[id].desc}`}
             onPointerEnter={() => setTip(id)} onPointerLeave={() => setTip(null)}>
-            <PropIcon id={id} size={32} />{n > 1 && <b>{n}</b>}
+            <PropIcon id={id} size={32} />{n > 1 && <b>{n}</b>}{tally[id] && <i>{tally[id]}</i>}
           </button>;
         })}
         {tip && owned.includes(tip) && <div className="tip"><b>{PROPS[tip].name}</b>{PROPS[tip].desc}</div>}

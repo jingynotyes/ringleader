@@ -20,6 +20,8 @@ export const PAL = {
 
 export const SPECIES: Species[] = ['honk', 'seal', 'rabbit', 'mime', 'bear'];
 export const PERFECT_ROUNDNESS = 0.8;
+/** The most Star Treatment adds per critter, and The Long Parade per hand. */
+export const FAME_CAP = 60, PARADE_CAP = 20;
 
 export const CRITTERS: Record<CritterKind, { name: string; color: string; note: string }> = {
   honk: { name: 'Honk', color: PAL.tomato, note: 'A clown that is mostly nose. Waddles straight at you because it wants a hug. Do not accept the hug.' },
@@ -68,6 +70,10 @@ export const PROPS: Record<PropId, PropDef> = {
   bigTips: { name: 'Tip Jar', rarity: 'common', max: 5, desc: '+5 chips for every critter.' },
   twinBilling: { name: 'Twin Billing', rarity: 'common', max: 3, desc: 'Double Act and Double Date get +3 mult.' },
   crowdPleaser: { name: 'Crowd Pleaser', rarity: 'common', max: 3, desc: 'Combos last 1.5 seconds longer.' },
+  cattleCall: { name: 'Cattle Call', rarity: 'common', max: 3, desc: 'Ring only one species and more of them run in.' },
+  mixedNuts: { name: 'Mixed Nuts', rarity: 'common', max: 3, desc: 'Each different species in a ring after the first adds +2 mult.' },
+  closeShave: { name: 'Close Shave', rarity: 'common', max: 3, desc: 'A near miss gives your next ring +2 mult. Holds up to three.' },
+  shortSpan: { name: 'Short Attention Span', rarity: 'common', max: 2, desc: 'Rings of three or fewer critters build one extra combo.' },
   carrot: { name: 'Big Carrot', rarity: 'common', max: 3, species: 'rabbit', desc: 'Hatless: +20 chips each, and they show up more.' },
   fishBucket: { name: 'Fish Bucket', rarity: 'common', max: 3, species: 'seal', desc: 'Slick: +20 chips each, and they show up more.' },
   pieTin: { name: 'Pie Tin', rarity: 'common', max: 3, species: 'honk', desc: 'Honk: +20 chips each, and they show up more.' },
@@ -82,10 +88,18 @@ export const PROPS: Record<PropId, PropDef> = {
   confettiCannon: { name: 'Confetti Cannon', rarity: 'rare', max: 3, desc: 'Each ring fires 3 homing darts that catch whatever they hit.' },
   soreLoser: { name: 'Sore Loser', rarity: 'rare', max: 1, desc: 'Losing a hat catches everything near you.' },
   dashRing: { name: 'Pirouette', rarity: 'rare', max: 1, unlock: 'perfect10', desc: 'Dashing stamps a small ring around you.' },
+  starTreatment: { name: 'Star Treatment', rarity: 'rare', max: 2, desc: 'Ring only one species and they earn +5 chips each for the rest of the show.' },
+  openAuditions: { name: 'Open Auditions', rarity: 'rare', max: 1, desc: 'Critters arrive in groups of four, all different species.' },
+  excuseMe: { name: 'Excuse Me', rarity: 'rare', max: 1, desc: 'Dashing through a critter counts as a near miss. That critter pays triple chips.' },
+  peanutGallery: { name: 'Peanut Gallery', rarity: 'rare', max: 2, desc: 'Rings of three or fewer critters get +1 mult for each combo after the first, up to +5.' },
   mobius: { name: 'Möbius Strip', rarity: 'legendary', max: 1, unlock: 'combo10', desc: 'Your ribbon is never used up when you close a ring.' },
   blackTent: { name: 'The Black Tent', rarity: 'legendary', max: 1, unlock: 'boss1', desc: 'Every ring leaves a hole that drags critters in.' },
   doubleFeature: { name: 'Double Feature', rarity: 'legendary', max: 1, unlock: 'fullHouse5', desc: 'Every hand is scored twice.' },
   understudy: { name: 'The Understudy', rarity: 'legendary', max: 1, unlock: 'act6', desc: 'A mirror-image double rides across from you with a ribbon of their own.' },
+  typecast: { name: 'Typecast', rarity: 'legendary', max: 1, unlock: 'quints1', desc: 'If most of a ring is one species, everyone in it plays that part.' },
+  longParade: { name: 'The Long Parade', rarity: 'legendary', max: 1, unlock: 'grandParade1', desc: 'Every Parade, Full House or Grand Parade makes the next one worth +2 mult, all show long.' },
+  noNet: { name: 'No Net', rarity: 'legendary', max: 1, unlock: 'close20', desc: 'Each near miss adds 40% to every ring this act, up to triple. Get hit and it’s gone.' },
+  clownCar: { name: 'Clown Car', rarity: 'legendary', max: 1, unlock: 'honk100', desc: 'Every third ring of three or fewer critters counts each one three times.' },
 };
 export const PROP_IDS = Object.keys(PROPS) as PropId[];
 

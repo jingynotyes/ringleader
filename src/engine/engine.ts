@@ -1,5 +1,5 @@
 import {
-  drawArena, drawBalloon, drawBanana, drawBlackTent, drawCannonball, drawCritter, drawInk, drawPlayer, drawRibbon, drawSplat, drawTomato, resetArt,
+  drawArena, drawBalloon, drawBanana, drawBlackTent, drawCannonball, drawCritter, drawInk, drawPlayer, drawRibbon, drawSplat, drawTicket, drawTomato, resetArt,
 } from '../art';
 import { audio } from '../audio/audio';
 import { CRITTERS, PAL, RIBBONS } from '../content';
@@ -377,6 +377,7 @@ export class Engine implements EngineApi {
       const b = list[i];
       if (!drawn && b.y > p.y) me();
       drawCritter(ctx, b, t);
+      if (b.rattled) drawTicket(ctx, b.x + b.r * 0.8, b.y - b.r * 1.9 + Math.sin(t * 5 + b.seed * 6) * 3, 0.2, 0.8);
       if (b.marked) { ctx.strokeStyle = PAL.pink; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(b.x, b.y - b.r, b.r * 1.3, t * 5, t * 5 + 4.4); ctx.stroke(); }
     }
     if (!drawn) me();

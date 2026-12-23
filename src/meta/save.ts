@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { CharacterId, CritterKind, HandId, PropId, RibbonId, RunSave, RunSummary, Settings } from '../types';
-import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, HANDS, MUTATORS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS } from '../content';
+import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, FAME_CAP, HANDS, PARADE_CAP, MUTATORS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS, SPECIES } from '../content';
 import { FEATS, FEAT_BY_ID, type Feat, type Lifetime } from './feats';
 
 const KEY = 'ringleader.save';
@@ -126,9 +126,11 @@ export function parseRun(raw: string | null): RunSave | null {
     const r = JSON.parse(raw ?? 'null') as RunSave | null;
     if (!r || r.v !== 1 || !has(CHARACTERS, r.cfg?.char) || !has(RIBBONS, r.cfg?.ribbon) || !Array.isArray(r.cfg.pool) || !Array.isArray(r.cfg.mutators)) return null;
     if (!Array.isArray(r.props) || !r.props.every((p) => has(PROPS, p)) || !r.sum || ![r.act, r.score, r.hats, r.maxHats, r.tickets, r.rerolls, r.time].every(Number.isFinite) || r.act < 1 || r.hats < 1) return null;
+    const fame = (r.fame ?? {}) as Record<string, unknown>;
     const props = (v: unknown) => arr(v).filter((p) => has(PROPS, p)) as PropId[];
     return {
       ...r,
+      fame: Object.fromEntries(SPECIES.map((s) => [s, num(fame[s], 0, 0, FAME_CAP)])), parades: num(r.parades, 0, 0, PARADE_CAP),
       cfg: {
         ...r.cfg, pool: props(r.cfg.pool), startProps: props(r.cfg.startProps), mutators: r.cfg.mutators.filter((m) => has(MUTATORS, m)),
         billing: Math.floor(num(r.cfg.billing, 0, 0, BILLINGS.length - 1)), seed: num(r.cfg.seed),
