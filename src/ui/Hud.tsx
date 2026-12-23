@@ -32,7 +32,7 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
       switch (e.type) {
         case 'hand': setHand({ key: ++key, r: e.result }); after('hand', 1150 + Math.min(500, HANDS[e.result.hand].mult * 25), () => setHand(null)); break;
         case 'actStart':
-          setIntro({ key: ++key, act: e.act, name: e.name, boss: e.boss, line: e.bossLine }); setNote(null); setHand(null);
+          setIntro({ key: ++key, act: e.act, name: e.name, boss: e.boss, line: e.bossLine }); setNote(null); setHand(null); setCoach(null);
           after('intro', e.boss ? 2300 : 1650, () => setIntro(null)); break;
         case 'actClear': announce({ kind: 'clear', name: `Act ${e.act} cleared`, blurb: e.overtime ? 'Late, but the crowd stayed.' : 'Take your applause and keep riding.' }, 1800); break;
         case 'event': announce({ kind: 'event', name: e.name, blurb: e.blurb }, 2400); break;

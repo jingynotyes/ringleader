@@ -13,6 +13,9 @@ import { PauseMenu, Victory } from './Overlays';
 import { EndScreen } from './End';
 import { calm } from './bits';
 
+/** R starts the run over, unless the player has given R to something else. */
+const restartKeyFree = (s: Settings) => !Object.values(s.bindings).includes('KeyR');
+
 declare global { interface Window { __ringleader?: { engine: EngineApi } } }
 
 export function App() {
@@ -72,12 +75,15 @@ export function App() {
       const el = document.activeElement as HTMLElement | null;
       const onControl = !!el && /^(BUTTON|INPUT|SELECT|A)$/.test(el.tagName);
       const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+      const chord = e.ctrlKey || e.metaKey || e.altKey; // Ctrl+R reloads the page, it must not restart the run
+      const restart = e.code === 'KeyR' && !e.repeat && !chord && restartKeyFree(getSave().settings);
       if (p === 'playing' && !vic && !over) {
+        if (restart) { eat(); replay(); return; }
         // A focused button must never swallow the dash key.
         if (onControl) { el.blur(); e.preventDefault(); }
         return;
       }
-      if (e.repeat || document.querySelector('[data-capturing]')) return;
+      if (e.repeat || chord || document.querySelector('[data-capturing]')) return;
       if (pan) { if (e.code === 'Escape') { eat(); audio.play('click'); setPanel(null); } return; }
       if (over) {
         if (el?.tagName === 'TEXTAREA') return; // copying a score by hand
@@ -85,6 +91,7 @@ export function App() {
         else if (e.code === 'Escape') { eat(); toMenu(); }
       } else if (p === 'paused' && !vic) {
         if (e.code === 'Escape' || e.code === getSave().settings.bindings.pause) { eat(); window.__ringleader?.engine.resume(); }
+        else if (restart) { eat(); replay(); }
       } else if (p === 'attract' && e.code === 'Enter' && !onControl) { eat(); play(); }
     };
     window.addEventListener('keydown', onKey, true);
@@ -150,7 +157,7 @@ export function App() {
       {engine && menu && <Title save={save} hidden={!!panel} onPlay={play} kept={kept} onContinue={carryOn} open={setPanel} />}
       {engine && !menu && !end && <Hud engine={engine} quiet={phase === 'draft' || victory} held={phase === 'paused'} />}
       {engine && phase === 'draft' && draft && <Draft key={draft.deal} {...draft} onPick={(id) => engine.pickProp(id)} onReroll={() => engine.reroll()} />}
-      {engine && phase === 'paused' && !victory && !end && <PauseMenu hidden={!!panel} onResume={() => engine.resume()} onRestart={replay} onSettings={() => setPanel('settings')} onQuit={toMenu} />}
+      {engine && phase === 'paused' && !victory && !end && <PauseMenu hidden={!!panel} restartKey={restartKeyFree(save.settings)} onResume={() => engine.resume()} onRestart={replay} onSettings={() => setPanel('settings')} onQuit={toMenu} />}
       {engine && victory && !end && <Victory score={engine.hud.score} onChoose={(go) => { setVictory(false); engine.encore(go); }} />}
       {end && <EndScreen {...end} hidden={!!panel} onReplay={replay} onMenu={toMenu} />}
       {panel && <Panel id={panel} save={save} onClose={() => setPanel(null)} onSettings={onSettings} onDaily={playDaily} dailyNote={invite?.note} />}

@@ -20,6 +20,7 @@ npm run dev
 | Steer | Mouse, WASD / arrows, touch drag, or gamepad stick |
 | Dash (invulnerable) | Space, click, second finger, or gamepad A |
 | Pause | Escape |
+| Restart the run | R, or Restart in the pause menu |
 
 Keys can be rebound in settings.
 
