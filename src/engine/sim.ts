@@ -1,4 +1,4 @@
-import { ACT_NAMES, CHARACTERS, CRITTERS, EVENTS, FINAL_ACT, HANDS, PERFECT_ROUNDNESS, PROPS, SPECIES } from '../content';
+import { ACT_NAMES, CHARACTERS, CRITTERS, EVENTS, FINAL_ACT, HANDS, PERFECT_ROUNDNESS, POUNCE, PROPS, SPECIES } from '../content';
 import type {
   Critter, CritterKind, DraftOption, EngineEvent, EventId, HandResult, HudState, Player, PropId, RunConfig, RunSave, RunSummary, Sfx, Species,
 } from '../types';
@@ -6,6 +6,8 @@ import { evaluate } from './hands';
 import { circlePoly, clamp, dist, distToSeg, inPoly, makeRng, pickWeighted, polyInfo, segHit, TAU, wrap, type Pt, type Rng } from './math';
 
 export const FUSE = 7;
+/** The Pink Party Lion: chance per ordinary act from Act 2 on, and how many seconds it stays. */
+export const LION_ODDS = 0.07, LION_STAY = 16;
 export const TWINS_NEED = 'Ring both twins at once';
 
 /** Critter plus simulation-only fields the artist never needs. */
@@ -107,6 +109,7 @@ export class Sim {
   private bossPhase = 0;
   private actRings = 0;
   private lastGasp = 99;
+  private lionAt = Infinity; // seconds into this act when the secret guest turns up
 
   constructor(public cfg: RunConfig, public rx: number, public ry: number, private host: Host) {
     this.rs = makeRng(cfg.seed);
@@ -166,6 +169,9 @@ export class Sim {
     this.actT = 0; this.overT = 0; this.eventT = 0; this.eventTick = 0; this.actRings = 0;
     this.eventAt = this.bossType ? 16 + this.rs() * 6 : n === 1 ? 14 : 7 + this.rs() * 4;
     this.spawnT = 0.25;
+    // its own dice, so a visit never changes the rest of the show
+    const luck = makeRng(this.cfg.seed ^ (n * 15485863));
+    this.lionAt = n >= 2 && !this.bossType && luck() < LION_ODDS ? 5 + luck() * 8 : Infinity;
     this.state = 'act';
     this.p.invuln = Math.max(this.p.invuln, 1.5);
     this.shots = []; this.waves = []; this.holes = []; this.bananas = []; this.echoes = []; this.darts = [];
@@ -285,7 +291,7 @@ export class Sim {
   }
   private make(kind: CritterKind, x: number, y: number): Beast {
     const size = this.mut('giants') ? 1.35 : this.mut('tiny') ? 0.75 : 1;
-    const base = { bertha: 74, twinA: 46, twinB: 46, critic: 66, goose: 27, bear: 31, rabbit: 23, snip: 24, bomb: 24 } as Partial<Record<CritterKind, number>>;
+    const base = { bertha: 74, twinA: 46, twinB: 46, critic: 66, goose: 27, partyLion: 30, bear: 31, rabbit: 23, snip: 24, bomb: 24 } as Partial<Record<CritterKind, number>>;
     return {
       id: this.nextId++, kind, x, y, vx: 0, vy: 0, r: (base[kind] ?? 26) * (CRITTERS[kind] && SPECIES.includes(kind as Species) ? size : 1),
       t: 0, seed: Math.random(), state: 'enter', stateT: 0, flash: 0, squash: 0, scale: 0, face: this.rs() * TAU, march: null, near: 0,
@@ -330,8 +336,17 @@ export class Sim {
     });
     this.bossTick = 3; this.bossPhase = 0;
   }
+  /** The secret guest. Nobody announces it. */
+  crash() {
+    this.lionAt = Infinity;
+    const q = this.spot(260);
+    this.beasts.push(this.make('partyLion', q.x, q.y));
+    this.host.puff(q.x, q.y); this.host.sfx('whistle');
+    this.host.emit({ type: 'toast', text: 'That lion was not on the bill.' });
+  }
   private updateSpawns(dt: number) {
     const a = this.hud.act;
+    if (this.actT >= this.lionAt) this.crash();
     const cap = Math.round((this.bossType ? 8 + a * 0.5 : Math.min(26, 9 + a * 1.5)) * this.areaScale * (this.mut('tiny') ? 1.5 : 1));
     const alive = this.beasts.reduce((n, b) => n + (this.boss.includes(b) || b.march ? 0 : 1), 0);
     this.spawnT -= dt * (this.hud.overtime ? 1.4 : 1);
@@ -552,7 +567,7 @@ export class Sim {
   }
   private chipsFor(b: Beast) {
     const prop = ({ rabbit: 'carrot', seal: 'fishBucket', honk: 'pieTin', bear: 'honeyPot', mime: 'invisibleBox' } as Partial<Record<CritterKind, PropId>>)[b.kind];
-    return (b.kind === 'goose' ? 100 : b.kind === 'snip' || b.kind === 'bomb' ? 20 : 10) + 5 * this.has('bigTips') + (prop ? 20 * this.has(prop) : 0);
+    return (b.kind === 'goose' ? 100 : b.kind === 'partyLion' ? 150 : b.kind === 'snip' || b.kind === 'bomb' ? 20 : 10) + 5 * this.has('bigTips') + (prop ? 20 * this.has(prop) : 0);
   }
   private remove(list: Beast[], cx: number, cy: number) {
     if (!list.length) return;
@@ -565,6 +580,11 @@ export class Sim {
         this.hud.tickets += t; this.host.sfx('jackpot'); this.host.pop(b.x, b.y, t);
         this.host.text(b.x, b.y - 60, 'Jackpot!', true);
         if (this.hud.event === 'goose') this.eventT = Math.min(this.eventT, 1);
+      }
+      if (b.kind === 'partyLion') {
+        const t = 20 + this.hud.act * 2;
+        this.hud.tickets += t; this.excite = 1; this.host.sfx('jackpot'); this.host.sfx('cheer'); this.host.pop(b.x, b.y, t);
+        this.host.text(b.x, b.y - 60, 'Party!', true);
       }
     }
     this.host.caught(list, cx, cy);
@@ -796,6 +816,17 @@ export class Sim {
           if (b.t > 12) { gone.push(b); this.host.puff(b.x, b.y); this.host.sfx('goose'); this.host.text(b.x, b.y - 40, 'It left.'); }
           break;
         }
+        case 'partyLion':
+          if (b.state === 'tell') { if (b.stateT > 0.7) { b.state = 'charge'; b.stateT = 0; b.vx = Math.cos(b.face) * 460 * sp; b.vy = Math.sin(b.face) * 460 * sp; } }
+          else if (b.state === 'charge') { grip = 0; if (b.stateT > POUNCE) { b.state = 'roam'; b.stateT = 0; b.squash = 0.4; b.hold = 2.2 + this.rs() * 1.5; } }
+          else if (b.t > LION_STAY) { gone.push(b); this.host.puff(b.x, b.y); this.host.sfx('honk'); this.host.text(b.x, b.y - 60, 'It had other parties.'); }
+          else {
+            // dances round the player, then pounces
+            const a = Math.atan2(dy, dx) + (d < 240 ? 1.5 : 0.5) * Math.sin(b.t * 2.1 + b.seed * 6), v = 78 * sp;
+            ax = Math.cos(a) * v; ay = Math.sin(a) * v; b.face = Math.atan2(dy, dx);
+            if (b.hold <= 0 && act && d < 440) { b.state = 'tell'; b.stateT = 0; b.face = Math.atan2(dy + p.vy * 0.3, dx + p.vx * 0.3); this.host.sfx('honk', 0.6); }
+          }
+          break;
       } else { ax = b.vx; ay = b.vy; }
       if (this.cfg.char === 'pigeons' && !this.boss.includes(b) && b.state === 'roam' && !b.march) { ax += (dx / d) * 45; ay += (dy / d) * 45; }
 
@@ -1024,7 +1055,7 @@ export class Sim {
   private blame(k: CritterKind): string {
     return {
       honk: 'Accepted the hug.', seal: 'Rear-ended by a seal.', rabbit: 'Lost a fight with a rabbit.', mime: 'Walked into something. Nobody knows what.',
-      bear: 'Ignored the pawing. Bears do that for a reason.', wild: 'Joked to death.', snip: 'Pinched.', bomb: 'Picked up the bomb.', goose: '',
+      bear: 'Ignored the pawing. Bears do that for a reason.', wild: 'Joked to death.', snip: 'Pinched.', bomb: 'Picked up the bomb.', goose: '', partyLion: 'Flattened by a pink lion. The papers will never print it.',
       bertha: 'Eleven tons. One of you moved.', twinA: 'Caught in a family argument.', twinB: 'Caught in a family argument.', critic: 'Panned.',
     }[k];
   }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PROPS, PROP_IDS } from '../content';
 import type { PropId } from '../types';
-import { Sim, type Shot } from './sim';
+import { circlePoly } from './math';
+import { LION_STAY, Sim, type Shot } from './sim';
 import { config, coverage, inspect, quietHost, stress } from './stress';
 
 /** A show a couple of seconds in, with everyone on stage and the player able to be hit. */
@@ -35,6 +36,58 @@ describe('a turning stage', () => {
     s.startEvent('turntable');
     for (let i = 0; i < 120 * 8; i++) { s.p.hats = 4; s.want = s.p.angle + 1; s.update(1 / 120); inspect(s); }
     expect(s.sum.loops).toBeGreaterThan(0);
+  });
+});
+
+describe('the Pink Party Lion', () => {
+  const runs = Array.from({ length: 400 }, (_, seed) => seed);
+  /** plays the first seconds of an act and says whether the lion came */
+  const visits = (seed: number, act: number) => {
+    const s = new Sim(config({ seed }), 690, 392, quietHost());
+    s.god = true; s.startAct(act);
+    for (let i = 0; i < 14 * 30; i++) { s.update(1 / 30); if (s.beasts.some((b) => b.kind === 'partyLion')) return true; }
+    return false;
+  };
+  const party = () => {
+    const s = show([]);
+    s.crash();
+    const lion = s.beasts.find((b) => b.kind === 'partyLion')!;
+    s.beasts = [lion]; lion.state = 'roam'; lion.x = 0; lion.y = 0; s.p.x = 300; s.p.y = 0;
+    return { s, lion };
+  };
+
+  it('turns up now and then, never in Act 1 or a boss act', () => {
+    const n = runs.filter((seed) => visits(seed, 4)).length;
+    expect(n).toBeGreaterThan(10);
+    expect(n).toBeLessThan(50);
+    for (const act of [1, 3]) expect(runs.slice(0, 120).some((seed) => visits(seed, act))).toBe(false);
+  }, 30_000);
+  it('warns, then pounces, and costs a hat', () => {
+    const { s, lion } = party();
+    lion.hold = 0;
+    s.p.vx = s.p.vy = 0;
+    s.update(1 / 120);
+    expect(lion.state).toBe('tell');
+    let charged = false;
+    for (let i = 0; i < 100; i++) { s.p.x = 300; s.p.y = 200; s.update(1 / 120); charged ||= lion.state === 'charge'; }
+    expect(charged).toBe(true);
+    lion.state = 'roam'; s.p.invuln = 0; s.p.dashT = 0; lion.x = s.p.x; lion.y = s.p.y;
+    s.update(1 / 120);
+    expect(s.sum.hatsLost).toBe(1);
+  });
+  it('pays when ringed', () => {
+    const { s } = party(), { tickets, score } = s.hud;
+    s.closeRing(circlePoly(0, 0, 90), 'ring');
+    expect(s.sum.caught.partyLion).toBe(1);
+    expect(s.hud.tickets).toBeGreaterThan(tickets + 19);
+    expect(s.hud.score).toBeGreaterThan(score + 149);
+  });
+  it('leaves if nobody rings it', () => {
+    const { s, lion } = party();
+    s.god = true;
+    lion.t = LION_STAY; lion.hold = 9;
+    s.update(1 / 120);
+    expect(s.beasts).not.toContain(lion);
   });
 });
 

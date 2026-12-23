@@ -165,10 +165,10 @@ function Collection({ save }: { save: Save }) {
       </div>
       {tab === 'Critters' && <ul className="album">
         {kinds.map((k) => {
-          const n = save.found.critters[k];
+          const n = save.found.critters[k], rumour = CRITTERS[k].secret;
           return <li key={k} className={n === undefined ? 'unknown' : ''}>
             <Portrait kind={k} size={92} live={n !== undefined} />
-            <div><h3>{n === undefined ? 'At large' : CRITTERS[k].name}</h3><p>{n === undefined ? 'Nobody has caught one yet.' : CRITTERS[k].note}</p>{n !== undefined && <p className="tally">Caught {fmt(n)}</p>}</div>
+            <div><h3>{n === undefined ? (rumour ? '? ? ?' : 'At large') : CRITTERS[k].name}</h3><p>{n === undefined ? (rumour ? 'The crew swears it is only a rumour.' : 'Nobody has caught one yet.') : CRITTERS[k].note}</p>{n !== undefined && <p className="tally">Caught {fmt(n)}</p>}</div>
           </li>;
         })}
       </ul>}
