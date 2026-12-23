@@ -38,17 +38,27 @@ async function player(env: Env, key: unknown): Promise<string> {
   if (!id) throw new Refusal(401, 'logged out');
   return id;
 }
+const isBanned = async (env: Env, handle: string) => !!await env.DB.prepare('SELECT 1 FROM banned WHERE handle = ?').bind(handle).first();
+/** Whoever is logged in with this key, unless they were taken off the board. */
+async function goodPlayer(env: Env, key: unknown): Promise<string> {
+  const id = await player(env, key);
+  if (await env.DB.prepare('SELECT 1 FROM players p JOIN banned b ON b.handle = p.handle WHERE p.id = ?').bind(id).first()) throw new Refusal(403, 'banned');
+  return id;
+}
 /** The game sends 64 hex digits made from the password by a slow hash, so this quick one is enough. The id is the salt. */
 const passHash = (id: string, pass: unknown) => {
   need(typeof pass === 'string' && /^[0-9a-f]{64}$/.test(pass), 'password');
   return sha(id + pass);
 };
 
+/** What everyone sees leaves out banned players, in the list and in the counting. */
+const ROW = (s: string) => `scores ${s} JOIN players p${s} ON p${s}.id = ${s}.player AND p${s}.handle NOT IN (SELECT handle FROM banned)`;
+
 const standing = (env: Env, day: string, id: string) => env.DB.prepare(`
-  SELECT p.name, s.score, s.act, s.char, s.billing,
-    1 + (SELECT COUNT(*) FROM scores o WHERE o.day = s.day AND (o.score > s.score OR (o.score = s.score AND o.at < s.at))) AS rank,
-    (SELECT COUNT(*) FROM scores c WHERE c.day = s.day) AS count
-  FROM scores s JOIN players p ON p.id = s.player WHERE s.day = ? AND s.player = ?`).bind(day, id).first<Obj>();
+  SELECT ps.name, s.score, s.act, s.char, s.billing,
+    1 + (SELECT COUNT(*) FROM ${ROW('o')} WHERE o.day = s.day AND (o.score > s.score OR (o.score = s.score AND o.at < s.at))) AS rank,
+    (SELECT COUNT(*) FROM ${ROW('c')} WHERE c.day = s.day) AS count
+  FROM ${ROW('s')} WHERE s.day = ? AND s.player = ?`).bind(day, id).first<Obj>();
 
 const ROUTES: Record<string, (b: Obj, env: Env, now: number) => Promise<unknown>> = {
   /** Opens an account, or changes the name and password of the one this key is logged in to. */
@@ -56,9 +66,12 @@ const ROUTES: Record<string, (b: Obj, env: Env, now: number) => Promise<unknown>
     const hash = await keyHash(b.key), { name } = b;
     if (!validName(name)) throw new Refusal(400, 'name');
     if (isRude(name)) throw new Refusal(422, 'rude');
-    const old = await playerWith(env, hash), id = old ?? hash, handle = handleOf(name), pass = await passHash(id, b.pass);
+    const old = await playerWith(env, hash);
+    if (old) await goodPlayer(env, b.key);
+    const id = old ?? hash, handle = handleOf(name), pass = await passHash(id, b.pass);
     const taken = await env.DB.prepare('SELECT id FROM players WHERE handle = ? AND id <> ?').bind(handle, id).first();
     if (taken) throw new Refusal(409, 'taken');
+    if (await isBanned(env, handle)) throw new Refusal(422, 'rude');
     try {
       if (old) await env.DB.prepare('UPDATE players SET name = ?, handle = ?, pass = ? WHERE id = ?').bind(name, handle, pass, id).all();
       else await env.DB.batch([
@@ -92,7 +105,7 @@ const ROUTES: Record<string, (b: Obj, env: Env, now: number) => Promise<unknown>
 
   /** Keeps the score if it beats the player's best on that board. Answers with where their best stands. */
   async '/score'(b, env, now) {
-    const id = await player(env, b.key), { day, score, act, char, billing } = b;
+    const id = await goodPlayer(env, b.key), { day, score, act, char, billing } = b;
     need(day === 'all' || (isDay(day) && isOpen(day, now)), 'day');
     need(whole(score, 1, 1e12), 'score');
     need(whole(act, 0, 9999), 'act'); // 0: a record from before the leaderboard, act unknown
@@ -109,14 +122,22 @@ const ROUTES: Record<string, (b: Obj, env: Env, now: number) => Promise<unknown>
     const { day } = b;
     need(day === 'all' || isDay(day), 'day');
     const id = b.key == null ? null : await playerWith(env, await keyHash(b.key));
-    const { results } = await env.DB.prepare(`SELECT s.player, p.name, s.score, s.act, s.char, s.billing
-      FROM scores s JOIN players p ON p.id = s.player WHERE s.day = ? ORDER BY s.score DESC, s.at LIMIT ${TOP}`).bind(day).all<Obj>();
-    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE day = ?').bind(day).first<{ n: number }>();
+    const { results } = await env.DB.prepare(`SELECT s.player, ps.name, s.score, s.act, s.char, s.billing
+      FROM ${ROW('s')} WHERE s.day = ? ORDER BY s.score DESC, s.at LIMIT ${TOP}`).bind(day).all<Obj>();
+    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${ROW('s')} WHERE s.day = ?`).bind(day).first<{ n: number }>();
     return {
       count: n?.n ?? 0,
       top: results.map(({ player, ...r }, i) => ({ ...r, rank: i + 1, you: player === id })),
       you: id && await standing(env, day as string, id),
     };
+  },
+
+  /** Notes that someone found a name offensive. A person decides what to do about it. */
+  async '/report'(b, env, now) {
+    if (!validName(b.name)) throw new Refusal(400, 'name');
+    await env.DB.prepare(`INSERT INTO reports (handle, name, times, last) SELECT handle, name, 1, ? FROM players WHERE handle = ?
+      ON CONFLICT (handle) DO UPDATE SET name = excluded.name, times = times + 1, last = excluded.last`).bind(now, handleOf(b.name)).all();
+    return {};
   },
 
   /** Deletes the account and everything in it. */

@@ -120,6 +120,23 @@ it('deletes one account whole, on every device, and frees its name', async () =>
   expect((await join(7, 'Rider2')).status).toBe(200);
 });
 
+it('hides a banned player everywhere and keeps the name from coming back', async () => {
+  await call('/score', show(1, 900)); await call('/score', show(2, 500));
+  await env.DB.prepare('INSERT INTO banned (handle) VALUES (?)').bind('rider1').all();
+  expect((await call('/board', { day: TODAY, key: key(2) })).body).toMatchObject({ count: 1, top: [{ name: 'Rider2' }], you: { rank: 1, count: 1 } });
+  expect((await call('/board', { day: TODAY, key: key(1) })).body.you).toBeNull();
+  expect(await call('/score', show(1, 950))).toMatchObject({ status: 403, body: { error: 'banned' } });
+  expect(await join(1, 'NewName')).toMatchObject({ status: 403, body: { error: 'banned' } });
+  expect((await call('/forget', { key: key(1) })).status).toBe(200); // they may still delete everything
+  expect((await join(8, 'Rider_1')).status).toBe(422);
+});
+
+it('counts reports of names that exist, without keeping who sent them', async () => {
+  for (const name of ['Rider1', 'rider1', 'Nobody']) expect((await call('/report', { name })).status).toBe(200);
+  const { results } = await env.DB.prepare('SELECT * FROM reports').all();
+  expect(results).toEqual([{ handle: 'rider1', name: 'Rider1', times: 2, last: NOW }]);
+});
+
 it('slows down a flood', async () => {
   env.LIMIT = { limit: async () => ({ success: false }) };
   expect((await call('/score', show(1, 500))).status).toBe(429);

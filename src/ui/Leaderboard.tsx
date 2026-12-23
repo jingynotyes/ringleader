@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import type { CharacterId, RunSummary } from '../types';
 import { BILLINGS, CHARACTERS } from '../content';
 import type { Save } from '../meta/save';
-import { Refused, changeAccount, counts, deleteAccount, fetchBoard, hasBoard, logIn, logOut, ordinal, signUp, submit, type Board, type Row, type Standing } from '../meta/board';
+import { Refused, changeAccount, counts, deleteAccount, fetchBoard, hasBoard, logIn, logOut, ordinal, report, signUp, submit, type Board, type Row, type Standing } from '../meta/board';
 import { dateKey } from '../meta/daily';
 import { NAME_MAX, NAME_MIN, PASS_MIN, validName } from '../meta/username';
 import { Btn, Portrait, fmt } from './bits';
@@ -45,13 +45,16 @@ export function Leaderboard({ save, start }: { save: Save; start: 'daily' | 'all
 }
 
 function Line({ r, daily }: { r: Row; daily: boolean }) {
+  const [flag, setFlag] = useState<'' | 'ask' | 'sent' | 'failed'>('');
   const about = [r.act > 0 && `Act ${r.act}`, !daily && BILLINGS[r.billing]?.name].filter(Boolean).join(', ');
   return (
     <li className={`${r.you ? 'you' : ''}${r.rank <= 3 ? ' podium' : ''}`}>
       <i>{fmt(r.rank)}</i>
       <span className="who">{isChar(r.char) && <Portrait kind={r.char} size={46} label={CHARACTERS[r.char].name} />}</span>
-      <p><b>{r.name}</b>{r.you && <em>You</em>}<small>{about}</small></p>
-      <strong>{fmt(r.score)}</strong>
+      <p><b>{r.name}</b>{r.you && <em>You</em>}{flag ? <small role="status">{flag === 'ask' ? 'Offensive name?' : flag === 'sent' ? 'Reported. Thank you.' : 'That did not go through.'}</small> : <small>{about}</small>}</p>
+      {flag === 'ask' ? <span className="flagging"><Btn className="text danger" onClick={() => void report(r.name).then(() => setFlag('sent'), () => setFlag('failed'))}>Report</Btn><Btn className="text" onClick={() => setFlag('')}>Cancel</Btn></span>
+        : <strong>{fmt(r.score)}</strong>}
+      {r.you ? <span /> : <Btn className="flag" disabled={!!flag && flag !== 'failed'} aria-label={`Report the name ${r.name}`} title="Report this name" onClick={() => setFlag('ask')}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 15V1.500M3 2.500h9.500l-2.500 3 2.500 3H3" fill="none" stroke="currentColor" strokeWidth="2.200" /></svg></Btn>}
     </li>
   );
 }
@@ -59,6 +62,7 @@ function Line({ r, daily }: { r: Row; daily: boolean }) {
 const WHY: Record<string, string> = {
   name: `Names are ${NAME_MIN} to ${NAME_MAX} letters, numbers or underscores, and start with a letter.`,
   rude: 'That name is not allowed here. Try another.',
+  banned: 'This account was blocked because of its name.',
   taken: 'Someone already has that name. Try another.',
   login: 'That name and password do not match.',
   'slow down': 'Too many tries. Wait a minute.',
@@ -135,7 +139,7 @@ export function Placing({ summary: r, save, onOpen }: { summary: RunSummary; sav
       {!signed ? <Btn className="text" onClick={onOpen}>Put your score on the leaderboard</Btn>
         : at === 'sending' ? 'Sending your score in.'
         : at === 'failed' ? 'The scoreboard did not answer. Your score goes in next time.'
-        : at === 'closed' ? 'That board closed before your score came in.'
+        : at === 'closed' ? 'This score could not go on the leaderboard.'
         : <Btn className="text" onClick={onOpen}>{at.score > r.score ? 'Your best is' : 'You are'} {ordinal(at.rank)} {where}{at.count > 1 ? `, out of ${fmt(at.count)}` : ''}</Btn>}
     </p>
   );

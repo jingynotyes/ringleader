@@ -4,6 +4,10 @@ CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, han
 -- One row per device that is logged in. `key` is a hash of the secret kept in that device's save.
 CREATE TABLE IF NOT EXISTS keys (key TEXT PRIMARY KEY, player TEXT NOT NULL) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS devices ON keys (player);
+-- Names taken off the board, as handles. Their accounts are hidden, cannot post or rename, and nobody can take the name again.
+CREATE TABLE IF NOT EXISTS banned (handle TEXT PRIMARY KEY) WITHOUT ROWID;
+-- Names players reported, and how often. Who reported them is not kept.
+CREATE TABLE IF NOT EXISTS reports (handle TEXT PRIMARY KEY, name TEXT NOT NULL, times INTEGER NOT NULL, last INTEGER NOT NULL) WITHOUT ROWID;
 -- Each player's best on each board. `day` is a daily show's date, or 'all' for ordinary shows.
 CREATE TABLE IF NOT EXISTS scores (
   day TEXT NOT NULL, player TEXT NOT NULL, score INTEGER NOT NULL, act INTEGER NOT NULL,
