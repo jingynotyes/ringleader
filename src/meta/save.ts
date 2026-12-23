@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
-import type { CharacterId, CritterKind, HandId, Look, LookSlot, PropId, RibbonId, RunSave, RunSummary, Settings } from '../types';
-import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, HANDS, LOOKS, LOOK_SLOTS, MUTATORS, PLAIN, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS } from '../content';
+import type { CharacterId, CritterKind, HandId, PropId, RibbonId, RunSave, RunSummary, Settings } from '../types';
+import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, HANDS, MUTATORS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS } from '../content';
 import { FEATS, FEAT_BY_ID, type Feat, type Lifetime } from './feats';
+import type { Look, LookSlot } from '../types';
+import { LOOKS, LOOK_SLOTS, PLAIN } from '../content';
 
 const KEY = 'ringleader.save';
 const VERSION = 1;
@@ -149,8 +151,9 @@ export function parseRun(raw: string | null): RunSave | null {
     return {
       ...r,
       cfg: {
-        ...r.cfg, look: parseLook(r.cfg.look), pool: props(r.cfg.pool), startProps: props(r.cfg.startProps), mutators: r.cfg.mutators.filter((m) => has(MUTATORS, m)),
+        ...r.cfg, pool: props(r.cfg.pool), startProps: props(r.cfg.startProps), mutators: r.cfg.mutators.filter((m) => has(MUTATORS, m)),
         billing: Math.floor(num(r.cfg.billing, 0, 0, BILLINGS.length - 1)), seed: num(r.cfg.seed),
+        look: parseLook(r.cfg.look),
       },
     };
   } catch { return null; }
