@@ -32,7 +32,7 @@ export const CRITTERS: Record<CritterKind, { name: string; color: string; note: 
   mime: { name: 'Hush', color: PAL.mint, note: 'Copies your steering in reverse. Trapped in a box of its own making.' },
   bear: { name: 'Bruno', color: PAL.fur, note: 'Trained on a tricycle. Paws the ground, then charges in a straight line.' },
   wild: { name: 'The Jester', color: PAL.pink, note: 'Counts as whatever species your ring needs most.' },
-  snip: { name: 'Snips', color: PAL.mustard, note: 'A crab with a grudge against ribbon. Cuts any trail it walks across.' },
+  snip: { name: 'Snips', color: PAL.mustard, note: 'A crab with a grudge against ribbon. Cuts trails through the middle, then needs a breather.' },
   bomb: { name: 'Fizz', color: PAL.night, note: 'A juggling bomb, already lit. Ring it before it blows and the blast works for you.' },
   goose: { name: 'The Golden Goose', color: PAL.butter, note: 'Worth a fortune. Knows it.' },
   partyLion: { name: 'The Pink Party Lion', color: PAL.pink, note: 'Was not invited. Brought the hat, the horn and the cake. Pounces on anyone who is not dancing.', secret: true },
