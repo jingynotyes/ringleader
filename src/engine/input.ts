@@ -11,6 +11,7 @@ export class Input {
   private held = new Set<string>();
   private off: (() => void)[] = [];
   private padDash = false;
+  private padOk = true;
 
   constructor(private canvas: HTMLCanvasElement, private onDash: () => void, private onPause: () => void, onBlur: () => void) {
     const on = (t: EventTarget, k: string, f: (e: never) => void, o?: AddEventListenerOptions) => { t.addEventListener(k, f as EventListener, o); this.off.push(() => t.removeEventListener(k, f as EventListener, o)); };
@@ -58,9 +59,15 @@ export class Input {
   private down(a: Action) { for (const c of this.held) if (this.actionFor(c) === a) return true; return false; }
   reset() { this.held.clear(); this.stick = null; }
 
+  /** Pages that embed the game can forbid gamepads, and then even asking throws. Ask once, then leave it. */
+  private pad(): Gamepad | null {
+    if (!this.padOk) return null;
+    try { return navigator.getGamepads?.().find((g) => g) ?? null; } catch { this.padOk = false; return null; }
+  }
+
   /** px,py = the player's position on screen */
   heading(px: number, py: number): number | null {
-    const pad = navigator.getGamepads?.().find((g) => g);
+    const pad = this.pad();
     if (pad) {
       const x = pad.axes[0] ?? 0, y = pad.axes[1] ?? 0, b = !!pad.buttons[0]?.pressed;
       if (b && !this.padDash) this.onDash();

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { CharacterId, CritterKind, HandId, PropId, RibbonId, RunSave, RunSummary, Settings } from '../types';
-import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, HANDS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS } from '../content';
+import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, HANDS, MUTATORS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS } from '../content';
 import { FEATS, FEAT_BY_ID, type Feat, type Lifetime } from './feats';
 
 const KEY = 'ringleader.save';
@@ -120,13 +120,24 @@ const RUN_KEY = 'ringleader.run';
 export function saveRun(run: RunSave | null) {
   try { if (run) localStorage.setItem(RUN_KEY, JSON.stringify(run)); else localStorage.removeItem(RUN_KEY); } catch { /* no storage, no continue */ }
 }
-export function loadRun(): RunSave | null {
+/** Returns null for anything that could not be played. Names this version does not know are dropped. */
+export function parseRun(raw: string | null): RunSave | null {
   try {
-    const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as RunSave | null;
+    const r = JSON.parse(raw ?? 'null') as RunSave | null;
     if (!r || r.v !== 1 || !has(CHARACTERS, r.cfg?.char) || !has(RIBBONS, r.cfg?.ribbon) || !Array.isArray(r.cfg.pool) || !Array.isArray(r.cfg.mutators)) return null;
     if (!Array.isArray(r.props) || !r.props.every((p) => has(PROPS, p)) || !r.sum || ![r.act, r.score, r.hats, r.maxHats, r.tickets, r.rerolls, r.time].every(Number.isFinite) || r.act < 1 || r.hats < 1) return null;
-    return r;
+    const props = (v: unknown) => arr(v).filter((p) => has(PROPS, p)) as PropId[];
+    return {
+      ...r,
+      cfg: {
+        ...r.cfg, pool: props(r.cfg.pool), startProps: props(r.cfg.startProps), mutators: r.cfg.mutators.filter((m) => has(MUTATORS, m)),
+        billing: Math.floor(num(r.cfg.billing, 0, 0, BILLINGS.length - 1)), seed: num(r.cfg.seed),
+      },
+    };
   } catch { return null; }
+}
+export function loadRun(): RunSave | null {
+  try { return parseRun(localStorage.getItem(RUN_KEY)); } catch { return null; }
 }
 
 // ---- moving a career between browsers ----
@@ -220,7 +231,7 @@ export function applyRun(prev: Save, r: RunSummary): RunResult {
   const newFeats = FEATS.filter((f) => !prev.feats[f.id] && f.test(r, s.life));
   const newUnlocks = grantFeats(s, newFeats);
   if (r.won && !r.daily && r.billing >= s.maxBilling && s.maxBilling < BILLINGS.length - 1) {
-    s.maxBilling = r.billing + 1;
+    s.maxBilling = Math.min(r.billing + 1, BILLINGS.length - 1); // the career may have been erased mid-run
     newUnlocks.billing = s.maxBilling;
   }
   const ticketsEarned = r.tickets + newFeats.reduce((a, f) => a + f.reward, 0);

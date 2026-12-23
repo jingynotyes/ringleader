@@ -1,5 +1,5 @@
 import type { Sim } from './sim';
-import { clamp, dist, wrap } from './math';
+import { clamp, dist, TAU, wrap } from './math';
 
 /** Plays the menu's demo show and the headless balance tests. Orbits the juiciest cluster. */
 export class Bot {
@@ -24,7 +24,7 @@ export class Bot {
       this.dir = wrap(a - p.angle) > 0 ? 1 : -1;
     }
     const boss = s.boss.length > 0;
-    const R = boss ? 150 : 118;
+    const R = boss ? Math.min(150, (s.ribbonMax * 0.85) / TAU) : 118; // a short ribbon needs a tighter circle
     const dx = p.x - this.tx, dy = p.y - this.ty, d = Math.hypot(dx, dy) || 1;
     const out = Math.atan2(dy, dx);
     let want = d > R * 1.9 ? out + Math.PI - this.dir * 0.55 : out + this.dir * (Math.PI / 2 + clamp((d - R) / 70, -1, 1) * 0.9);
