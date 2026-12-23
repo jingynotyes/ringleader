@@ -6,6 +6,10 @@ import { evaluate } from './hands';
 import { circlePoly, clamp, dist, distToSeg, inPoly, makeRng, pickWeighted, polyInfo, segHit, TAU, wrap, type Pt, type Rng } from './math';
 
 export const FUSE = 7;
+/** Seconds after any crab snips a ribbon before any crab can snip again. */
+export const SNIP_REST = 6;
+/** Crabs only cut the middle third of a ribbon, never near the wheel or the loose end. */
+const snippable = (pts: Pt[]) => [Math.ceil(pts.length / 3), Math.floor((pts.length * 2) / 3)] as const;
 /** The Pink Party Lion: chance per ordinary act from Act 2 on, and how many seconds it stays. */
 export const LION_ODDS = 0.07, LION_STAY = 16;
 export const TWINS_NEED = 'Ring both twins at once';
@@ -129,6 +133,7 @@ export class Sim {
   god = false;
   boss: Beast[] = [];
   bossType: 'bertha' | 'twins' | 'critic' | null = null;
+  private snipT = 0; // shared by every crab, whoever's ribbon it was
   private echoes: Echo[] = [];
   private nextId = 1;
   private rs: Rng;
@@ -1043,6 +1048,7 @@ export class Sim {
   private moveBeasts(dt: number) {
     const sp = this.critSpeed, act = this.state === 'act';
     const gone: Beast[] = [];
+    this.snipT = Math.max(0, this.snipT - dt);
     for (let i = 0; i < this.beasts.length; i++) {
       const b = this.beasts[i], p = this.nearest(b.x, b.y).p; // everyone reacts to whoever is closest
       b.t += dt; b.stateT += dt; b.near -= dt; b.hold -= dt;
@@ -1101,8 +1107,13 @@ export class Sim {
           }
           break;
         case 'snip': {
+          if (this.snipT > 0) { // nothing to cut yet, so potter about
+            const a = b.face + Math.sin(b.t * 1.3 + b.seed * 6) * 0.9;
+            ax = Math.cos(a) * 50 * sp; ay = Math.sin(a) * 50 * sp;
+            break;
+          }
           let tx = p.x, ty = p.y, bd = 1e9;
-          for (const { ribbon: { pts: rib } } of this.riders) for (let j = 0; j < rib.length - 8; j += 4) { const e = dist(rib[j].x, rib[j].y, b.x, b.y); if (e < bd) { bd = e; tx = rib[j].x; ty = rib[j].y; } }
+          for (const { ribbon: { pts: rib } } of this.riders) for (let [j, end] = snippable(rib); j < end; j += 4) { const e = dist(rib[j].x, rib[j].y, b.x, b.y); if (e < bd) { bd = e; tx = rib[j].x; ty = rib[j].y; } }
           const a = Math.atan2(ty - b.y, tx - b.x); const v = 92 * sp;
           b.face = a; ax = Math.cos(a) * v; ay = Math.sin(a) * v;
           break;
@@ -1166,12 +1177,15 @@ export class Sim {
       for (const o of this.riders) {
         const rib = o.ribbon.pts, wall = o.p.char === 'marcel' && !o.p.dead, stat = o.lv.staticRibbon;
         if (rib.length <= 8 || b.state === 'enter' || !(b.kind === 'snip' || wall || stat)) continue;
-        for (let j = 1; j < rib.length - 4; j++) {
+        if (b.kind === 'snip' && this.snipT > 0) continue;
+        const [from, to] = b.kind === 'snip' ? snippable(rib) : [1, rib.length - 4];
+        for (let j = from; j < to; j++) {
           const reach = b.kind === 'snip' ? 15 : b.r * 0.6;
           if (Math.abs(rib[j].x - b.x) > reach + 30 || Math.abs(rib[j].y - b.y) > reach + 30) continue;
           if (distToSeg(b.x, b.y, rib[j - 1], rib[j]) > reach) continue;
           if (b.kind === 'snip') {
             if (b.state === 'stun') break;
+            this.snipT = SNIP_REST;
             const off = rib.splice(0, j); this.as(o, () => this.host.cut(off)); this.host.sfx('snip');
             this.host.text(b.x, b.y - 40, 'Snip!');
             let l = 0; for (let q = 1; q < off.length; q++) l += dist(off[q].x, off[q].y, off[q - 1].x, off[q - 1].y);

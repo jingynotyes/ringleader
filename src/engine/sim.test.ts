@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PROPS, PROP_IDS } from '../content';
 import type { PropId } from '../types';
 import { circlePoly } from './math';
-import { LION_STAY, Sim, type Shot } from './sim';
+import { LION_STAY, Sim, SNIP_REST, type Shot } from './sim';
 import { config, coverage, inspect, quietHost, stress } from './stress';
 
 /** A show a couple of seconds in, with everyone on stage and the player able to be hit. */
@@ -36,6 +36,48 @@ describe('a turning stage', () => {
     s.startEvent('turntable');
     for (let i = 0; i < 120 * 8; i++) { s.p.hats = 4; s.want = s.p.angle + 1; s.update(1 / 120); inspect(s); }
     expect(s.sum.loops).toBeGreaterThan(0);
+  });
+});
+
+describe('Snips', () => {
+  /** a straight ribbon of 91 points, 10 apart, with a crab standing on each of the given ones */
+  const crabs = (...at: number[]) => {
+    const s = show([]);
+    s.god = true; s.p.x = 450; s.p.y = 0; s.p.angle = 0;
+    s.ribbon.pts = Array.from({ length: 91 }, (_, i) => ({ x: i * 10 - 450, y: 0 })); s.ribbon.len = 900;
+    const b = s.beasts[0];
+    s.beasts = at.map((i, id) => ({ ...b, id: 900 + id, kind: 'snip', state: 'roam', march: null, r: 24, x: i * 10 - 450, y: 0, vx: 0, vy: 0, stateT: 0 }));
+    return s;
+  };
+  it('cuts the middle of a ribbon', () => {
+    const s = crabs(45);
+    s.update(1 / 120); inspect(s);
+    expect(s.ribbon.len).toBeLessThan(600);
+  });
+  it('leaves both ends alone', () => {
+    const s = crabs(5, 20, 70, 86);
+    s.update(1 / 120);
+    expect(s.ribbon.len).toBeGreaterThan(890);
+  });
+  it('shares one rest between every crab', () => {
+    const s = crabs(40, 45, 50), was = s.ribbon.len;
+    let cuts = 0, seen = was;
+    const step = () => { s.update(1 / 120); if (s.ribbon.len < seen - 100) cuts++; seen = s.ribbon.len; };
+    step();
+    expect(cuts).toBe(1);
+    // hold fresh crabs on the middle of the ribbon until the rest is over
+    const hold = (seconds: number) => {
+      for (let i = 0; i < seconds * 120; i++) {
+        s.ribbon.pts = Array.from({ length: 91 }, (_, j) => ({ x: j * 10 - 450, y: 0 })); s.ribbon.len = seen = 900;
+        s.p.x = 450; s.p.y = 0; s.p.angle = 0;
+        for (const b of s.beasts) { b.state = 'roam'; b.stateT = 0; b.x = 0; b.y = 0; b.vx = b.vy = 0; }
+        step();
+      }
+    };
+    hold(SNIP_REST - 0.1);
+    expect(cuts).toBe(1);
+    hold(0.2);
+    expect(cuts).toBe(2);
   });
 });
 

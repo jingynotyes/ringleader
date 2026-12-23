@@ -187,6 +187,7 @@ export class Engine implements EngineApi {
     this.settings = s;
     this.input.bindings = s.bindings;
     this.fx.reduced = s.reducedFx;
+    if (!s.shake) this.shake = this.punch = 0;
   }
   destroy() {
     cancelAnimationFrame(this.raf);
@@ -230,6 +231,8 @@ export class Engine implements EngineApi {
     // the menu's demo show must be silent and must not leak events into the UI
     const live = () => this.phase !== 'attract';
     const shake = (v: number) => { if (this.settings.shake) this.shake = Math.min(1, Math.max(this.shake, v)); };
+    // the quick zoom on a ring or a dash jolts the picture too, so it answers to the same setting
+    const punch = (v: number) => { if (this.settings.shake) this.punch = Math.max(this.punch, v); };
     const colors = () => RIBBONS[this.sim.me.who.ribbon].colors;
     const mine = () => this.sim.me.seat === this.sim.seat;
     // holding the picture still for one player would leave the others behind
@@ -243,7 +246,7 @@ export class Engine implements EngineApi {
         if (!r.total) return;
         const big = clamp(r.mult / 14, 0, 1);
         shake(0.12 + big * 0.5 + (r.hitBoss ? 0.25 : 0));
-        this.punch = Math.max(this.punch, 0.012 + big * 0.045);
+        punch(0.012 + big * 0.045);
         if (solo()) { this.stop = Math.max(this.stop, 0.03 + big * 0.07); if (r.mult >= 7 || r.count >= 6) this.slow = Math.max(this.slow, 0.18 + big * 0.35); }
         if (r.mult >= 14 && !this.settings.reducedFx) { this.flash = 0.45; this.flashC = PAL.cream; }
       },
@@ -253,7 +256,7 @@ export class Engine implements EngineApi {
         this.fx.stars(x, y - 40, 10, PAL.tomato); this.fx.puffs(x, y, 10);
         if (!mine()) return;
         shake(0.7); if (solo()) this.stop = 0.13; this.flash = this.settings.reducedFx ? 0.12 : 0.4; this.flashC = PAL.tomato;
-        if (navigator.vibrate) navigator.vibrate(60);
+        if (this.settings.shake && navigator.vibrate) navigator.vibrate(60);
       },
       cut: (pts) => this.fx.cut(pts, colors()),
       boom: (x, y, r, good) => {
@@ -270,7 +273,7 @@ export class Engine implements EngineApi {
         this.fx.label(x, y - 20, `+${n} ticket${n > 1 ? 's' : ''}`, 26, PAL.butter);
       },
       text: (x, y, s, big) => this.fx.label(x, y, s, big ? 38 : 24, big ? PAL.mustard : PAL.cream, big ? 1.3 : 0.7),
-      dashed: (x, y) => { this.fx.puffs(x, y, 8); if (mine()) this.punch = Math.max(this.punch, 0.008); },
+      dashed: (x, y) => { this.fx.puffs(x, y, 8); if (mine()) punch(0.008); },
       puff: (x, y) => this.fx.puffs(x, y, 12),
       bossDown: (bs) => {
         for (const b of bs) { this.fx.caught([b], b.x, b.y - 10); this.fx.confetti(b.x, b.y, 110, 900); this.fx.stars(b.x, b.y, 24, PAL.mustard, 700); this.fx.shock(b.x, b.y, 420, PAL.mustard, 0.8, 50); }
