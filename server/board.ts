@@ -1,10 +1,15 @@
 // The leaderboard's score server: a Cloudflare Worker with a D1 database. See "Leaderboard" in the README.
-import { validName } from '../src/meta/names';
+import { handleOf, validName } from '../src/meta/username';
+import { isRude } from './filter';
 
 interface Statement { bind(...v: unknown[]): Statement; all<T>(): Promise<{ results: T[] }>; first<T>(): Promise<T | null> }
+interface Limiter { limit(o: { key: string }): Promise<{ success: boolean }> }
 export interface Env {
   DB: { prepare(sql: string): Statement; batch(s: Statement[]): Promise<unknown> };
-  LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
+  /** requests from one address */
+  LIMIT?: Limiter;
+  /** password attempts on one account */
+  LOGIN?: Limiter;
 }
 
 const TOP = 50, DAY = 86_400_000;
@@ -18,14 +23,26 @@ const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d
 /** Players' days are local, so at any moment up to three dates are "today" or have only just ended somewhere. */
 const isOpen = (day: string, now: number) => [-1, 0, 1].some((n) => new Date(now + n * DAY).toISOString().slice(0, 10) === day);
 
-async function playerId(key: unknown): Promise<string> {
-  need(typeof key === 'string' && /^[0-9a-f]{32}$/.test(key), 'key');
-  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key as string));
+async function sha(text: string): Promise<string> {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-
-const setName = (env: Env, id: string, name: string) =>
-  env.DB.prepare('INSERT INTO players (id, name) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name').bind(id, name);
+async function keyHash(key: unknown): Promise<string> {
+  need(typeof key === 'string' && /^[0-9a-f]{32}$/.test(key), 'key');
+  return sha(key as string);
+}
+const playerWith = async (env: Env, hash: string) => (await env.DB.prepare('SELECT player FROM keys WHERE key = ?').bind(hash).first<{ player: string }>())?.player ?? null;
+/** Whoever is logged in with this key. */
+async function player(env: Env, key: unknown): Promise<string> {
+  const id = await playerWith(env, await keyHash(key));
+  if (!id) throw new Refusal(401, 'logged out');
+  return id;
+}
+/** The game sends 64 hex digits made from the password by a slow hash, so this quick one is enough. The id is the salt. */
+const passHash = (id: string, pass: unknown) => {
+  need(typeof pass === 'string' && /^[0-9a-f]{64}$/.test(pass), 'password');
+  return sha(id + pass);
+};
 
 const standing = (env: Env, day: string, id: string) => env.DB.prepare(`
   SELECT p.name, s.score, s.act, s.char, s.billing,
@@ -34,26 +51,64 @@ const standing = (env: Env, day: string, id: string) => env.DB.prepare(`
   FROM scores s JOIN players p ON p.id = s.player WHERE s.day = ? AND s.player = ?`).bind(day, id).first<Obj>();
 
 const ROUTES: Record<string, (b: Obj, env: Env, now: number) => Promise<unknown>> = {
+  /** Opens an account, or changes the name and password of the one this key is logged in to. */
+  async '/account'(b, env) {
+    const hash = await keyHash(b.key), { name } = b;
+    if (!validName(name)) throw new Refusal(400, 'name');
+    if (isRude(name)) throw new Refusal(422, 'rude');
+    const old = await playerWith(env, hash), id = old ?? hash, handle = handleOf(name), pass = await passHash(id, b.pass);
+    const taken = await env.DB.prepare('SELECT id FROM players WHERE handle = ? AND id <> ?').bind(handle, id).first();
+    if (taken) throw new Refusal(409, 'taken');
+    try {
+      if (old) await env.DB.prepare('UPDATE players SET name = ?, handle = ?, pass = ? WHERE id = ?').bind(name, handle, pass, id).all();
+      else await env.DB.batch([
+        env.DB.prepare('INSERT INTO players (id, name, handle, pass) VALUES (?, ?, ?, ?)').bind(id, name, handle, pass),
+        env.DB.prepare('INSERT INTO keys (key, player) VALUES (?, ?)').bind(hash, id),
+      ]);
+    } catch (e) {
+      if (/UNIQUE/.test(String(e))) throw new Refusal(409, 'taken'); // someone was a moment faster
+      throw e;
+    }
+    return { name };
+  },
+
+  /** Logs a new key in to an existing account. */
+  async '/login'(b, env) {
+    const hash = await keyHash(b.key), { name } = b;
+    if (!validName(name)) throw new Refusal(403, 'login');
+    const handle = handleOf(name);
+    if (env.LOGIN && !(await env.LOGIN.limit({ key: handle })).success) throw new Refusal(429, 'slow down');
+    const p = await env.DB.prepare('SELECT id, name, pass FROM players WHERE handle = ?').bind(handle).first<{ id: string; name: string; pass: string }>();
+    // The same answer for a wrong name and a wrong password.
+    if (!p || p.pass !== await passHash(p.id, b.pass)) throw new Refusal(403, 'login');
+    await env.DB.prepare('INSERT OR REPLACE INTO keys (key, player) VALUES (?, ?)').bind(hash, p.id).all();
+    return { name: p.name };
+  },
+
+  async '/logout'(b, env) {
+    await env.DB.prepare('DELETE FROM keys WHERE key = ?').bind(await keyHash(b.key)).all();
+    return {};
+  },
+
   /** Keeps the score if it beats the player's best on that board. Answers with where their best stands. */
   async '/score'(b, env, now) {
-    const id = await playerId(b.key), { name, day, score, act, char, billing } = b;
-    need(validName(name), 'name');
+    const id = await player(env, b.key), { day, score, act, char, billing } = b;
     need(day === 'all' || (isDay(day) && isOpen(day, now)), 'day');
     need(whole(score, 1, 1e12), 'score');
     need(whole(act, 0, 9999), 'act'); // 0: a record from before the leaderboard, act unknown
     need(typeof char === 'string' && /^[A-Za-z]{0,24}$/.test(char), 'char');
     need(whole(billing, 0, 99), 'billing');
-    await env.DB.batch([setName(env, id, name as string), env.DB.prepare(`
+    await env.DB.prepare(`
       INSERT INTO scores (day, player, score, act, char, billing, at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (day, player) DO UPDATE SET score = excluded.score, act = excluded.act, char = excluded.char, billing = excluded.billing, at = excluded.at
-      WHERE excluded.score > scores.score`).bind(day, id, score, act, char, billing, now)]);
+      WHERE excluded.score > scores.score`).bind(day, id, score, act, char, billing, now).all();
     return { you: await standing(env, day as string, id) };
   },
 
   async '/board'(b, env) {
     const { day } = b;
     need(day === 'all' || isDay(day), 'day');
-    const id = b.key == null ? null : await playerId(b.key);
+    const id = b.key == null ? null : await playerWith(env, await keyHash(b.key));
     const { results } = await env.DB.prepare(`SELECT s.player, p.name, s.score, s.act, s.char, s.billing
       FROM scores s JOIN players p ON p.id = s.player WHERE s.day = ? ORDER BY s.score DESC, s.at LIMIT ${TOP}`).bind(day).all<Obj>();
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM scores WHERE day = ?').bind(day).first<{ n: number }>();
@@ -64,16 +119,10 @@ const ROUTES: Record<string, (b: Obj, env: Env, now: number) => Promise<unknown>
     };
   },
 
-  async '/rename'(b, env) {
-    const id = await playerId(b.key);
-    need(validName(b.name), 'name');
-    await env.DB.prepare('UPDATE players SET name = ? WHERE id = ?').bind(b.name, id).all();
-    return {};
-  },
-
+  /** Deletes the account and everything in it. */
   async '/forget'(b, env) {
-    const id = await playerId(b.key);
-    await env.DB.batch([env.DB.prepare('DELETE FROM scores WHERE player = ?').bind(id), env.DB.prepare('DELETE FROM players WHERE id = ?').bind(id)]);
+    const id = await player(env, b.key);
+    await env.DB.batch([env.DB.prepare('DELETE FROM scores WHERE player = ?').bind(id), env.DB.prepare('DELETE FROM keys WHERE player = ?').bind(id), env.DB.prepare('DELETE FROM players WHERE id = ?').bind(id)]);
     return {};
   },
 };

@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import type { CharacterId, RunSummary } from '../types';
 import { BILLINGS, CHARACTERS } from '../content';
 import type { Save } from '../meta/save';
-import { counts, fetchBoard, hasBoard, ordinal, retire, ride, submit, suggestName, type Board, type Row, type Standing } from '../meta/board';
+import { Refused, changeAccount, counts, deleteAccount, fetchBoard, hasBoard, logIn, logOut, ordinal, signUp, submit, type Board, type Row, type Standing } from '../meta/board';
 import { dateKey } from '../meta/daily';
-import { FIRST, LAST } from '../meta/names';
+import { NAME_MAX, NAME_MIN, PASS_MIN, validName } from '../meta/username';
 import { Btn, Portrait, fmt } from './bits';
 
 const isChar = (c: string): c is CharacterId => Object.hasOwn(CHARACTERS, c);
@@ -13,7 +13,7 @@ export function Leaderboard({ save, start }: { save: Save; start: 'daily' | 'all
   const [tab, setTab] = useState(start);
   const [board, setBoard] = useState<Board | 'loading' | 'failed'>('loading');
   const [asked, setAsked] = useState(0);
-  const [naming, setNaming] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { rider } = save;
   useEffect(() => {
     let on = true;
@@ -24,7 +24,7 @@ export function Leaderboard({ save, start }: { save: Save; start: 'daily' | 'all
   const b = typeof board === 'string' ? null : board;
   return (
     <div className="board">
-      {(!rider || naming) && <SignUp current={rider?.name} onDone={() => setNaming(false)} />}
+      {(!rider || editing) && <Account key={rider ? 'edit' : 'enter'} current={rider?.name} onDone={() => setEditing(false)} />}
       <div className="tabs" role="tablist">
         <Btn role="tab" aria-selected={tab === 'daily'} className="tab" onClick={() => setTab('daily')}>Today’s show</Btn>
         <Btn role="tab" aria-selected={tab === 'all'} className="tab" onClick={() => setTab('all')}>All time</Btn>
@@ -39,7 +39,7 @@ export function Leaderboard({ save, start }: { save: Save; start: 'daily' | 'all
           {b.you && !b.top.some((r) => r.you) && <Fragment><li className="gap" aria-hidden="true">· · ·</li><Line r={{ ...b.you, you: true }} daily={tab === 'daily'} /></Fragment>}
         </ol>}
       </div>
-      {rider && !naming && <You name={rider.name} onRename={() => setNaming(true)} />}
+      {rider && !editing && <You name={rider.name} onEdit={() => setEditing(true)} />}
     </div>
   );
 }
@@ -56,41 +56,63 @@ function Line({ r, daily }: { r: Row; daily: boolean }) {
   );
 }
 
-function SignUp({ current, onDone }: { current?: string; onDone: () => void }) {
-  const [name, setName] = useState(() => current ?? suggestName());
+const WHY: Record<string, string> = {
+  name: `Names are ${NAME_MIN} to ${NAME_MAX} letters, numbers or underscores, and start with a letter.`,
+  rude: 'That name is not allowed here. Try another.',
+  taken: 'Someone already has that name. Try another.',
+  login: 'That name and password do not match.',
+  'slow down': 'Too many tries. Wait a minute.',
+};
+
+function Account({ current, onDone }: { current?: string; onDone: () => void }) {
+  const [mode, setMode] = useState<'new' | 'login' | 'edit'>(current ? 'edit' : 'new');
+  const [name, setName] = useState(current ?? '');
+  const [password, setPassword] = useState('');
+  const [shown, setShown] = useState(false);
   const [say, setSay] = useState('');
   const [busy, setBusy] = useState(false);
-  const [a, b] = name.split(' ');
-  const go = async () => {
+  const go = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!validName(name)) { setSay(WHY.name); return; }
+    if (mode !== 'login' && password.length < PASS_MIN) { setSay(`Passwords need at least ${PASS_MIN} characters.`); return; }
     setBusy(true); setSay('');
-    try { await ride(name); onDone(); } catch { setSay('That did not go through. Try again in a moment.'); setBusy(false); }
+    try {
+      await { new: signUp, login: logIn, edit: changeAccount }[mode](name, password);
+      onDone();
+    } catch (err) {
+      setSay((err instanceof Refused && WHY[err.why]) || (err as Error).message.includes('429') && WHY['slow down'] || 'That did not go through. Try again in a moment.');
+      setBusy(false);
+    }
   };
+  const turn = (m: 'new' | 'login') => { setMode(m); setSay(''); };
   return (
-    <section className="signup">
-      <h3>{current ? 'Change your stage name' : 'Get on the board'}</h3>
-      <div className="signup-name">
-        <select aria-label="First word of your stage name" value={a} onChange={(e) => setName(`${e.target.value} ${b}`)}>{FIRST.map((w) => <option key={w}>{w}</option>)}</select>
-        <select aria-label="Second word of your stage name" value={b} onChange={(e) => setName(`${a} ${e.target.value}`)}>{LAST.map((w) => <option key={w}>{w}</option>)}</select>
-        <Btn className="text" onClick={() => setName(suggestName())}>Surprise me</Btn>
+    <form className="account" onSubmit={(e) => void go(e)}>
+      <h3>{{ new: 'Create an account', login: 'Log in', edit: 'Change name or password' }[mode]}</h3>
+      <div className="account-fields">
+        <label>Username<input name="username" value={name} onChange={(e) => setName(e.target.value)} maxLength={NAME_MAX} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} disabled={busy} /></label>
+        <label>{mode === 'edit' ? 'Password, new or the same' : 'Password'}<input name="password" type={shown ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} maxLength={100} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} autoCapitalize="none" autoCorrect="off" spellCheck={false} disabled={busy} /></label>
+        <Btn className="text" aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</Btn>
       </div>
+      <p className="account-say" role="alert">{say}</p>
       <div className="row">
-        <Btn className="slab small" disabled={busy} onClick={() => void go()}>{current ? 'Use this name' : 'Sign up'}</Btn>
-        {current && <Btn className="text" onClick={onDone}>Keep {current}</Btn>}
+        <button type="submit" className="btn slab small" disabled={busy}>{busy ? 'One moment' : { new: 'Create account', login: 'Log in', edit: 'Save' }[mode]}</button>
+        {mode === 'edit' ? <Btn className="text" onClick={onDone}>Cancel</Btn>
+          : <Btn className="text" onClick={() => turn(mode === 'new' ? 'login' : 'new')}>{mode === 'new' ? 'I have an account' : 'I need an account'}</Btn>}
       </div>
-      {!current && <p className="hint">Everyone who plays can see your stage name, your ringleader and your best scores.</p>}
-      <p className="signup-say" role="status">{say}</p>
-    </section>
+      {mode === 'new' && <p className="hint">Everyone can see your username and best scores, so do not use your real name. There is no email, so a lost password can only be changed while you are still logged in.</p>}
+    </form>
   );
 }
 
-function You({ name, onRename }: { name: string; onRename: () => void }) {
+function You({ name, onEdit }: { name: string; onEdit: () => void }) {
   const [sure, setSure] = useState(false);
   const [say, setSay] = useState('');
-  const leave = () => retire().catch(() => { setSure(false); setSay('The scoreboard did not answer. Your scores are still up.'); });
+  const leave = (how: () => Promise<void>) => { setSay(''); how().catch(() => { setSure(false); setSay('The scoreboard did not answer. Try again in a moment.'); }); };
   return (
     <footer className="board-you">
-      {sure ? <><p role="alert">Take all your scores off the board?</p><Btn className="slab small" onClick={() => void leave()}>Take them off</Btn><Btn className="text" onClick={() => setSure(false)}>Leave them up</Btn></>
-        : <><p role="status">{say || <>You ride as <b>{name}</b></>}</p><Btn className="text" onClick={onRename}>Change name</Btn><Btn className="text danger" onClick={() => { setSay(''); setSure(true); }}>Leave the board</Btn></>}
+      {sure ? <><p role="alert">Delete {name} and every score? This cannot be undone.</p><Btn className="slab small" onClick={() => leave(deleteAccount)}>Delete it</Btn><Btn className="text" onClick={() => setSure(false)}>Keep it</Btn></>
+        : <><p role="status">{say || <>Logged in as <b>{name}</b></>}</p><Btn className="text" onClick={onEdit}>Change</Btn><Btn className="text" onClick={() => leave(logOut)}>Log out</Btn><Btn className="text danger" onClick={() => { setSay(''); setSure(true); }}>Delete account</Btn></>}
     </footer>
   );
 }

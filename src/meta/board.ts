@@ -1,7 +1,7 @@
 import type { RunSummary } from '../types';
 import { dailyFor, dateKey } from './daily';
-import { randomName } from './names';
 import { getSave, setSave, type Save } from './save';
+import { handleOf } from './username';
 
 /** Where the score server lives (server/board.ts). Empty hides the leaderboard. */
 const URL_LIVE = 'https://ringleader-board.ringleader-game.workers.dev';
@@ -15,11 +15,12 @@ export interface Row extends Omit<Entry, 'day'> { name: string; rank: number; yo
 export interface Standing extends Row { count: number }
 export interface Board { count: number; top: Row[]; you: Standing | null }
 
-class Refused extends Error {}
+/** The server said no, and sending the same again will not help. `why` is its reason. */
+export class Refused extends Error { constructor(public status: number, public why: string) { super(why); } }
 async function post<T>(path: string, body: object): Promise<T> {
   // Sent as plain text, which spares the browser a permission request before each call.
   const r = await fetch(SERVER + path, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
-  if (r.status >= 400 && r.status < 500 && r.status !== 429) throw new Refused(`${path} ${r.status}`);
+  if (r.status >= 400 && r.status < 500 && r.status !== 429) throw new Refused(r.status, String(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? ''));
   if (!r.ok) throw new Error(`${path} ${r.status}`);
   return r.json() as Promise<T>;
 }
@@ -44,14 +45,20 @@ async function sendAll(): Promise<Record<BoardId, Standing>> {
   for (const e of queue) {
     const rider = getSave().rider;
     if (rider && e.key === rider.key) {
-      try { const { you } = await post<{ you: Standing | null }>('/score', { ...e, name: rider.name }); if (you) got[e.day] = you; } catch (err) { if (!(err instanceof Refused)) throw err; }
+      try {
+        const { you } = await post<{ you: Standing | null }>('/score', e);
+        if (you) got[e.day] = you;
+      } catch (err) {
+        if (!(err instanceof Refused)) throw err;
+        if (err.status === 401) setSave((s) => ({ ...s, rider: null })); // the account was deleted on another device
+      }
     }
     setQueue(queue.filter((o) => o !== e));
   }
   return got;
 }
 let line: Promise<unknown> = Promise.resolve();
-/** One at a time, so that nothing is sent twice or overtakes a change of name. */
+/** One at a time, so that nothing is sent twice or overtakes a change of account. */
 function inTurn<T>(job: () => Promise<T>): Promise<T> {
   const p = line.then(job);
   line = p.catch(() => {});
@@ -87,34 +94,56 @@ export async function submit(r: RunSummary): Promise<Standing | null> {
 
 export async function fetchBoard(day: BoardId): Promise<Board> {
   await inTurn(sendAll).catch(() => {}); // the board can still be read
-  return post<Board>('/board', { day, key: getSave().rider?.key });
+  const b = await post<Board>('/board', { day, key: getSave().rider?.key }), now = b.you?.name;
+  // renamed on another device
+  if (now) setSave((s) => (s.rider && s.rider.name !== now ? { ...s, rider: { ...s.rider, name: now } } : s));
+  return b;
 }
 
 const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-/** Signs up, or changes name. Rejects, changing nothing, if a new name could not be sent. */
-export async function ride(name: string): Promise<void> {
-  const rider = getSave().rider;
-  if (rider) {
-    await inTurn(async () => {
-      await post('/rename', { key: rider.key, name });
-      setSave((s) => ({ ...s, rider: { ...rider, name } }));
-    });
-  } else {
-    const key = newKey();
-    setSave((s) => ({ ...s, rider: { key, name } }));
-    for (const e of bests(getSave())) enqueue({ ...e, key });
-  }
+/** What the server gets instead of the password: slow to work back from, and different for every name. */
+async function derive(name: string, password: string): Promise<string> {
+  const text = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', text.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: text.encode(`ringleader:${handleOf(name)}`), iterations: 300_000 }, base, 256);
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-/** Takes every score off the server. Rejects, changing nothing, if it could not be reached. */
-export async function retire(): Promise<void> {
+
+function enter(key: string, name: string) {
+  setSave((s) => ({ ...s, rider: { key, name } }));
+  for (const e of bests(getSave())) enqueue({ ...e, key });
+}
+// Each of these rejects, changing nothing, if the server refused or could not be reached.
+export async function signUp(name: string, password: string): Promise<void> {
+  const key = newKey(), pass = await derive(name, password);
+  await inTurn(() => post('/account', { key, name, pass }));
+  enter(key, name);
+}
+export async function logIn(name: string, password: string): Promise<void> {
+  const key = newKey(), pass = await derive(name, password);
+  enter(key, (await inTurn(() => post<{ name: string }>('/login', { key, name, pass }))).name);
+}
+/** A new name, a new password, or both. Being logged in is proof enough, which also rescues a forgotten password. */
+export async function changeAccount(name: string, password: string): Promise<void> {
+  const rider = getSave().rider, pass = await derive(name, password);
+  if (!rider) return;
+  await inTurn(async () => {
+    await post('/account', { key: rider.key, name, pass });
+    setSave((s) => ({ ...s, rider: { ...rider, name } }));
+  });
+}
+async function leaveBy(path: '/logout' | '/forget'): Promise<void> {
   const rider = getSave().rider;
   if (!rider) return;
   await inTurn(async () => {
-    await post('/forget', { key: rider.key });
+    await sendAll().catch(() => {});
+    await post(path, { key: rider.key }).catch((e) => { if (!(e instanceof Refused && e.status === 401)) throw e; }); // 401: already gone
     setSave((s) => ({ ...s, rider: null }));
   });
 }
-export const suggestName = () => randomName();
+export const logOut = () => leaveBy('/logout');
+/** Deletes the account and every score in it. */
+export const deleteAccount = () => leaveBy('/forget');
 
 export function ordinal(n: number): string {
   const t = n % 100, u = n % 10;

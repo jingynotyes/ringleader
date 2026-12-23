@@ -44,7 +44,9 @@ Everyone brings their own outfit and held item, and picks their own props. A cre
 
 ## Leaderboard
 
-One board for each daily show and one for the best ordinary shows ever. Players sign up from the Leaderboard screen with a stage name made from two lists of words (`src/meta/names.ts`), so there are no typed names to police. Crew shows do not count. Scores played offline are sent later. "Leave the board" deletes a player's scores.
+One board for each daily show and one for the best ordinary shows ever. To be on it, players create an account with a username and password; no email is asked for. An account works on any device, but it only holds leaderboard scores, not tickets or unlocks. "Delete account" removes it and its scores. Crew shows and worlds do not count. Scores played offline are sent later.
+
+The server refuses vulgar usernames and slurs, including ones disguised with numbers, gaps, repeated, swapped or reversed letters (`server/filter.ts`, words in `server/blocked.ts`). It is strict, and no filter is perfect: to deal with a name that slips through, change it in the D1 console.
 
 The scores live in a Cloudflare Worker with a D1 database, both in `server/`. The game finds it at the address in `src/meta/board.ts`; with no address there, the leaderboard is hidden. The server checks that scores are well formed and limits how fast they arrive, but the game runs in the player's browser, so someone determined can still send a made-up score. To remove one, delete its row from `scores` in the D1 console.
 

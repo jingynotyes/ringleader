@@ -3,5 +3,6 @@
   "main": "board.ts",
   "compatibility_date": "2026-12-01",
   "d1_databases": [{ "binding": "DB", "database_name": "ringleader-board", "database_id": "b6ae3552-3415-4ee3-b6bf-1616299e1f17" }],
-  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }]
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "LOGIN", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }]
 }

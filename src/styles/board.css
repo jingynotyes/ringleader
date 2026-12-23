@@ -12,10 +12,11 @@
 .board-list strong { font: 400 24px/1 var(--display); font-variant-numeric: tabular-nums; }
 .board-list .you { background: var(--butter); } .board-list .gap { display: block; min-height: 0; padding: 4px; text-align: center; font-weight: 800; }
 .board .nothing .slab { margin-top: 20px; }
-.signup { border: 4px solid var(--ink); background: var(--butter); padding: 14px 18px 12px; margin-bottom: 14px; }
-.signup-name { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 10px 0 14px; }
-.signup select { font: 400 22px/1.2 var(--display); color: var(--ink); background: #fff8e6; border: 4px solid var(--ink); border-radius: 0; padding: 7px 8px 9px; min-width: 0; max-width: 100%; cursor: pointer; }
-.signup-say { font-weight: 700; } .signup-say:empty { display: none; }
+.account { border: 4px solid var(--ink); background: var(--butter); padding: 14px 18px 12px; margin-bottom: 14px; }
+.account-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 10px 0 12px; } .account .hint { font-size: 18px; }
+.account label { flex: 1 1 200px; font-weight: 700; min-width: 0; }
+.account input { display: block; width: 100%; font: 700 21px/1.2 var(--text); padding: 7px 11px 9px; margin-top: 3px; border: 4px solid var(--ink); border-radius: 0; background: #fff8e6; color: var(--ink); -webkit-user-select: text; user-select: text; }
+.account-say { font-weight: 700; color: var(--rust); margin-bottom: 10px; } .account-say:empty { display: none; }
 .board-you { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 24px; margin: 0 -26px; padding: 9px 26px 12px; border-top: 4px solid var(--ink); background: var(--mustard); }
 .board-you p { flex: 1; font-size: 21px; font-weight: 700; } .board-you b { font-weight: 800; }
 .placing { font-size: 22px; font-weight: 700; margin: -6px 0 10px; min-height: 41px; display: flex; align-items: center; }
@@ -25,7 +26,7 @@
   .board-list li { grid-template-columns: 36px 40px minmax(0, 1fr) auto; gap: 8px; padding-right: 6px; }
   .board-list i { font-size: 19px; } .board-list .podium i { font-size: 25px; } .board-list .who canvas { width: 40px !important; height: 40px !important; } .board-list .who { height: 40px; }
   .board-list li b { font-size: 20px; } .board-list strong { font-size: 18px; }
-  .signup select { flex: 1 1 130px; font-size: 18px; } .board-count { font-size: 17px; }
+  .board-count { font-size: 17px; }
   .board-you { margin: 0 -15px; padding: 7px 15px 10px; } .board-you p { flex-basis: 100%; }
 }
 @media (max-width: 360px) { .poster-board .poster-head { gap: 8px; } .poster-board .poster-head h2 { font-size: 23px; } .poster-board .close { padding-inline: 10px; } }
