@@ -5,6 +5,7 @@ export { drawRibbon } from './ribbon';
 export { drawHat, drawBalloon, drawTicket, drawTomato, drawSplat, drawCannonball, drawInk, drawBanana, drawBlackTent } from './things';
 export { drawPortrait, drawEmblem } from './portrait';
 export { drawPropIcon } from './icons';
+export { drawCrate, drawHeldIcon } from './held';
 
 import { resetArena } from './arena';
 import { resetSheets } from './critters';

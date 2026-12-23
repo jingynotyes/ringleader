@@ -1,4 +1,4 @@
-import type { CharacterId, CritterKind, EventId, HandId, MutatorId, PropId, Rarity, RibbonId, Species } from './types';
+import type { CharacterId, CritterKind, EventId, HandId, HeldId, MutatorId, PropId, Rarity, RibbonId, Species } from './types';
 
 /** Circus-poster palette. Everything on canvas and in the UI draws from this. */
 export const PAL = {
@@ -113,6 +113,29 @@ export const RIBBONS: Record<RibbonId, { name: string; colors: string[]; unlock:
   rainbow: { name: 'Curtain Call', colors: [PAL.tomato, PAL.mustard, PAL.mint, PAL.sky, PAL.pink], unlock: { type: 'feat', feat: 'win1', hint: 'Finish the show' } },
 };
 export const RIBBON_IDS = Object.keys(RIBBONS) as RibbonId[];
+
+export interface HeldDef { name: string; rarity: Rarity; /** what `desc` is given at each level; its length is the top level */ levels: number[]; desc: (n: number) => string }
+/** Won from crates, kept for good, carried one at a time. A second copy raises the level. */
+export const HELD: Record<HeldId, HeldDef> = {
+  spareSpool: { name: 'Spare Spool', rarity: 'common', levels: [10, 15, 20], desc: (n) => `Ribbon is ${n}% longer.` },
+  swivelSeat: { name: 'Swivel Seat', rarity: 'common', levels: [8, 12, 16], desc: (n) => `Turn ${n}% tighter.` },
+  pocketWatch: { name: 'Pocket Watch', rarity: 'common', levels: [3, 5, 7], desc: (n) => `Every act lasts ${n} seconds longer.` },
+  smellingSalts: { name: 'Smelling Salts', rarity: 'common', levels: [0.6, 1, 1.4], desc: (n) => `Losing a hat keeps you safe for ${n} more second${n === 1 ? '' : 's'}.` },
+  blackBook: { name: 'Little Black Book', rarity: 'common', levels: [1, 2, 3], desc: (n) => `${n} extra prop swap${n === 1 ? '' : 's'} each show.` },
+  luckyPenny: { name: 'Lucky Penny', rarity: 'common', levels: [25, 40, 60], desc: (n) => `Clearing an act pays ${n}% more tickets.` },
+  hatBox: { name: 'Hat Box', rarity: 'rare', levels: [1, 2], desc: (n) => `Start with ${n === 1 ? 'an extra hat' : `${n} extra hats`}.` },
+  starterPistol: { name: 'Starter Pistol', rarity: 'rare', levels: [1.5, 2, 2.5], desc: (n) => `The first ring of every act scores ×${n}.` },
+  travelTrunk: { name: 'Travel Trunk', rarity: 'rare', levels: [1, 2], desc: (n) => `Start with ${n === 1 ? 'a random common prop' : `${n} random common props`}.` },
+  megaphone: { name: 'Megaphone', rarity: 'rare', levels: [1, 1.5, 2], desc: (n) => `Rings of three or more critters get +${n} mult.` },
+  safetyNet: { name: 'Safety Net', rarity: 'legendary', levels: [2, 3], desc: (n) => `Once a show, losing your last hat gets you ${n === 2 ? 'two' : 'three'} back instead.` },
+  goldenCane: { name: 'Golden Cane', rarity: 'legendary', levels: [30, 45, 60], desc: (n) => `Every ring scores ${n}% more.` },
+};
+export const HELD_IDS = Object.keys(HELD) as HeldId[];
+export const heldDesc = (id: HeldId, level: number) => HELD[id].desc(HELD[id].levels[level - 1]);
+/** In tickets. A middling show earns about 20. */
+export const CRATE_PRICE = 25;
+/** Chance of each rarity, in percent, while there is still something of that rarity to win. */
+export const CRATE_ODDS: Record<Rarity, number> = { common: 70, rare: 25, legendary: 5 };
 
 export const EVENTS: Record<EventId, { name: string; blurb: string }> = {
   stampede: { name: 'Stampede!', blurb: 'One species. All of them.' },

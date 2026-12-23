@@ -7,11 +7,12 @@ import { dailyFor, dailyStreak } from '../meta/daily';
 import { audio } from '../audio/audio';
 import { Btn, Meter, Portrait, PropIcon, Rule, Ticket, fmt, keyName } from './bits';
 import { RingDemo } from './RingDemo';
+import { Inventory } from './Inventory';
 import { SettingsPanel } from './Settings';
 import type { PanelId } from './Title';
 
 interface Props { id: PanelId; save: Save; onClose: () => void; onSettings: (s: Settings) => void; onDaily: () => void; dailyNote?: string }
-const TITLES: Record<PanelId, string> = { daily: 'Daily show', dressing: 'Dressing room', collection: 'Collection', stats: 'Stats', how: 'How to play', settings: 'Settings' };
+const TITLES: Record<PanelId, string> = { daily: 'Daily show', dressing: 'Dressing room', inventory: 'Held items', collection: 'Collection', stats: 'Stats', how: 'How to play', settings: 'Settings' };
 
 export function Panel({ id, save, onClose, onSettings, onDaily, dailyNote }: Props) {
   const ref = useRef<HTMLElement>(null);
@@ -25,12 +26,13 @@ export function Panel({ id, save, onClose, onSettings, onDaily, dailyNote }: Pro
       <section ref={ref} className={`poster poster-${id}`} role="dialog" aria-modal="true" aria-labelledby="poster-title" tabIndex={-1}>
         <header className="poster-head">
           <h2 id="poster-title">{TITLES[id]}</h2>
-          {id === 'dressing' && <Ticket n={save.tickets} />}
+          {(id === 'dressing' || id === 'inventory') && <Ticket n={save.tickets} />}
           <Btn className="close" onClick={onClose} aria-label="Close">Back</Btn>
         </header>
         <div className="poster-body">
           {id === 'daily' && <DailyPanel save={save} onGo={onDaily} note={dailyNote} />}
           {id === 'dressing' && <Dressing save={save} />}
+          {id === 'inventory' && <Inventory save={save} />}
           {id === 'collection' && <Collection save={save} />}
           {id === 'stats' && <Stats save={save} />}
           {id === 'how' && <HowTo save={save} />}

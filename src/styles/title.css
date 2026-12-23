@@ -67,5 +67,5 @@
   .title-as { font-size: 18px; }
   .title-nav { display: grid; grid-template-columns: auto auto; column-gap: 22px; }
   .title-nav .line { font-size: 23px; padding: 7px 2px; }
-  .title-nav em { font-size: 14px; } .title-nav .ticket { font-size: 17px; }
+  .title-nav .line { white-space: nowrap; gap: 8px; } .title-nav em { display: none; } .title-nav .ticket { font-size: 17px; }
 }

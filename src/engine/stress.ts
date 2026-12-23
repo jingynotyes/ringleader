@@ -1,6 +1,6 @@
 // Headless soak test: the bot plays whole shows while every frame is checked for anything that could crash or jam the game.
-import { CHARACTER_IDS, MUTATOR_IDS, PROPS, PROP_IDS } from '../content';
-import type { CharacterId, EventId, MutatorId, PropId, RunConfig } from '../types';
+import { CHARACTER_IDS, MUTATOR_IDS, HELD, HELD_IDS, PROPS, PROP_IDS } from '../content';
+import type { CharacterId, EventId, Held, MutatorId, PropId, RunConfig } from '../types';
 import { Bot } from './bot';
 import { circlePoly, dist, makeRng } from './math';
 import { Sim, type Host, type Ribbon } from './sim';
@@ -11,7 +11,7 @@ export const EVENT_IDS: EventId[] = ['stampede', 'lightsOut', 'goose', 'cannons'
 const LIMITS = { beasts: 140, shots: 90, waves: 12, holes: 40, balloons: 60, bananas: 40, darts: 160, ribbon: 420, ghost: 420 };
 
 export interface StressCase {
-  char?: CharacterId; mutators?: MutatorId[]; props?: PropId[]; billing?: number; seed?: number; stage?: [number, number];
+  char?: CharacterId; mutators?: MutatorId[]; props?: PropId[]; held?: Held; billing?: number; seed?: number; stage?: [number, number];
   /** first act, and how many to clear before stopping */
   act?: number; acts?: number;
   /** simulated seconds the bot gets for each act before the winning ring is drawn for it */
@@ -29,7 +29,7 @@ export const quietHost = (over: Partial<Host> = {}): Host => new Proxy(over, { g
 export function config(c: StressCase): RunConfig {
   return {
     char: c.char ?? 'barnaby', ribbon: 'classic', billing: c.billing ?? 0, pool: [...PROP_IDS], seed: c.seed ?? 1, daily: null,
-    mutators: c.mutators ?? [], startProps: c.props ?? [], tutorial: c.tutorial ?? false,
+    mutators: c.mutators ?? [], startProps: c.props ?? [], held: c.held ?? null, tutorial: c.tutorial ?? false,
   };
 }
 
@@ -112,6 +112,7 @@ export function coverage(): [name: string, run: StressCase][] {
   const act = (i: number) => [3, 5, 6, 8, 9, 12][i % 6];
   CHARACTER_IDS.forEach((char, i) => { for (const a of [3, 6, 9]) out.push([`${char}, act ${a}`, { char, act: a, seed: 11 + i }]); });
   PROP_IDS.forEach((id, i) => out.push([`prop ${id}`, { props: Array(PROPS[id].max).fill(id), act: act(i), seed: 31 + i }]));
+  HELD_IDS.forEach((id, i) => out.push([`held ${id}`, { held: { id, level: HELD[id].levels.length }, act: act(i), seed: 131 + i }]));
   MUTATOR_IDS.forEach((m, i) => out.push([`mutator ${m}`, { mutators: [m], act: act(i), seed: 71 + i }]));
   STAGES.forEach((stage, i) => out.push([`stage ${stage.join('x')}`, { stage, act: act(i + 1), seed: 91 + i }]));
   const all = PROP_IDS.flatMap((id) => Array<PropId>(PROPS[id].max - (PROPS[id].max > 1 ? 1 : 0)).fill(id));
@@ -127,5 +128,6 @@ export function randomCase(n: number): StressCase {
   return {
     char: one(CHARACTER_IDS), billing: Math.floor(r() * 5), seed: Math.floor(r() * 2 ** 31), stage: one(STAGES), act: 1 + Math.floor(r() * 14), acts: 2,
     mutators: MUTATOR_IDS.filter(() => r() < 0.25), props: Array.from({ length: Math.floor(r() * 14) }, () => one(PROP_IDS)),
+    held: r() < 0.7 ? { id: one(HELD_IDS), level: 1 } : undefined,
   };
 }

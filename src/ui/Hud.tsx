@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { EngineApi, HandResult, PropId } from '../types';
-import { FINAL_ACT, HANDS, PROPS } from '../content';
-import { Btn, Hat, PropIcon, calm, fmt } from './bits';
+import { FINAL_ACT, HANDS, HELD, PROPS, heldDesc } from '../content';
+import { Btn, Hat, HeldIcon, PropIcon, calm, fmt } from './bits';
 
 interface Note { key: number; kind: 'event' | 'late' | 'clear'; name: string; blurb: string }
 interface Intro { key: number; act: number; name: string; boss: string | null; line: string | null }
@@ -21,7 +21,8 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
   const [coach, setCoach] = useState<string | null>(null);
   const [toasts, setToasts] = useState<{ key: number; text: string }[]>([]);
   const [hurt, setHurt] = useState(0);
-  const [tip, setTip] = useState<PropId | null>(null);
+  const [tip, setTip] = useState<PropId | 'held' | null>(null);
+  const [carry, setCarry] = useState({ item: engine.hud.held, spent: engine.hud.heldSpent });
 
   useEffect(() => {
     let key = 0;
@@ -84,6 +85,7 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
       flag('root', 'dash-ready', h.dash >= 1);
       text('tickets', fmt(h.tickets));
       put('hats', h.hats * 100 + h.maxHats, () => setHats([h.hats, h.maxHats]));
+      put('held', `${h.held?.id}${h.held?.level}${h.heldSpent}`, () => setCarry({ item: h.held, spent: h.heldSpent }));
       put('props', h.props.join(), () => setProps([...h.props]));
       raf = requestAnimationFrame(frame);
     };
@@ -114,6 +116,8 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
         </div>
       </div>
       <div className="hud-props">
+        {carry.item && <button type="button" tabIndex={-1} className={`hud-prop hud-held r-${HELD[carry.item.id].rarity}${carry.spent ? ' spent' : ''}`} aria-label={`Held item: ${HELD[carry.item.id].name}. ${heldDesc(carry.item.id, carry.item.level)}`}
+          onPointerEnter={() => setTip('held')} onPointerLeave={() => setTip(null)}><HeldIcon id={carry.item.id} size={32} /></button>}
         {owned.map((id) => {
           const n = props.filter((p) => p === id).length;
           return <button type="button" key={id} tabIndex={-1} className={`hud-prop r-${PROPS[id].rarity}`} aria-label={`${PROPS[id].name}. ${PROPS[id].desc}`}
@@ -121,7 +125,8 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
             <PropIcon id={id} size={32} />{n > 1 && <b>{n}</b>}
           </button>;
         })}
-        {tip && owned.includes(tip) && <div className="tip"><b>{PROPS[tip].name}</b>{PROPS[tip].desc}</div>}
+        {tip === 'held' && carry.item && <div className="tip"><b>{HELD[carry.item.id].name}</b>{carry.spent ? 'Used up for tonight.' : heldDesc(carry.item.id, carry.item.level)}</div>}
+        {tip && tip !== 'held' && owned.includes(tip) && <div className="tip"><b>{PROPS[tip].name}</b>{PROPS[tip].desc}</div>}
       </div>
 
       {intro && <div key={intro.key} className={`intro${intro.boss ? ' boss' : ''}`}>

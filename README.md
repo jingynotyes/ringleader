@@ -26,13 +26,13 @@ Keys can be rebound in settings.
 
 ## Code map
 
-- `src/content.ts`: hands, critters, props, characters, events, palette. Start here to tweak the game.
+- `src/content.ts`: hands, critters, props, held items, crate odds, characters, events, palette. Start here to tweak the game.
 - `src/engine/sim.ts`: the whole game simulation. No DOM, so it runs headless.
 - `src/engine/engine.ts`: loop, camera, drawing order, phases. `fx.ts` is particles, `input.ts` is controls.
 - `src/engine/bot.ts`: plays the show behind the menu, the balance test and the stress test (`stress.ts`).
 - `src/art/`: every critter, character, icon and the big top, drawn in canvas code.
 - `src/audio/`: synthesised sound effects and generative circus music.
-- `src/meta/`: save data, feats, unlocks, daily show, score sharing.
+- `src/meta/`: save data, crates (`crate.ts`), feats, unlocks, daily show, score sharing.
 - `src/ui/`: React menus, HUD and end screens.
 - `tools/share-art/`: draws the link preview and app icons in `public/` from the game's art. Run `npm run dev` and open `/tools/share-art/` to redo them.
 
@@ -40,4 +40,4 @@ Keys can be rebound in settings.
 
 ## Checks
 
-`npm test` runs the regression tests and one headless show for every character, prop, mutator, boss and event. `npm run stress -- 200` plays 200 random shows and names any that break; the same number always gives the same show. Both run on every pull request.
+`npm test` runs the regression tests and one headless show for every character, prop, held item, mutator, boss and event. `npm run stress -- 200` plays 200 random shows and names any that break; the same number always gives the same show. Both run on every pull request.

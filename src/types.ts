@@ -68,6 +68,13 @@ export type EventId = 'stampede' | 'lightsOut' | 'goose' | 'cannons' | 'balloons
 
 export type MutatorId = 'giants' | 'tiny' | 'speedy' | 'oneHat' | 'dark' | 'wilds' | 'snips' | 'spinning';
 
+/** Things won from crates. One can be carried into a show. */
+export type HeldId =
+  | 'spareSpool' | 'swivelSeat' | 'pocketWatch' | 'smellingSalts' | 'blackBook' | 'luckyPenny'
+  | 'hatBox' | 'starterPistol' | 'travelTrunk' | 'megaphone'
+  | 'safetyNet' | 'goldenCane';
+export interface Held { id: HeldId; level: number }
+
 export type RibbonId = 'classic' | 'mustard' | 'mint' | 'licorice' | 'candy' | 'gold' | 'rainbow';
 
 export interface RunConfig {
@@ -81,6 +88,8 @@ export interface RunConfig {
   daily: string | null;         // 'YYYY-MM-DD' or null
   mutators: MutatorId[];
   startProps: PropId[];
+  /** held item carried into this show. Left out of the daily, which is the same for everyone */
+  held?: Held | null;
   /** show first-run coaching prompts */
   tutorial: boolean;
 }
@@ -127,6 +136,9 @@ export interface HudState {
   dash: number;                // 0..1 charge, 1 = ready
   tickets: number;
   props: PropId[];
+  held: Held | null;
+  /** the held item only works once, and has */
+  heldSpent: boolean;
   event: EventId | null;
 }
 
@@ -154,6 +166,7 @@ export interface RunSave {
   v: 1; stage: 'act' | 'draft';
   cfg: RunConfig; act: number; score: number; hats: number; maxHats: number; tickets: number; props: PropId[];
   rerolls: number; won: boolean; time: number; sum: RunSummary;
+  heldSpent?: boolean;
 }
 
 /** What React talks to. Implemented by src/engine/engine.ts */

@@ -8,6 +8,7 @@ import '@fontsource/barlow-condensed/latin-800.css';
 import './styles/base.css';
 import './styles/title.css';
 import './styles/panels.css';
+import './styles/inventory.css';
 import './styles/play.css';
 import { App } from './ui/App';
 
