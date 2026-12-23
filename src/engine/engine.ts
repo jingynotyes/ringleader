@@ -8,10 +8,13 @@ import { Bot } from './bot';
 import { Fx } from './fx';
 import { Input } from './input';
 import { clamp, dist, lerp, TAU } from './math';
-import { FUSE, Sim, type Host } from './sim';
+import { FUSE, Sim, type Host, type Rider } from './sim';
+import { broadcast, CUES, isProp, Mirror, readStep, snapshot, type Cue, type GuestMsg, type HostMsg, type Wire } from './wire';
 
 const BALLOON = [PAL.tomato, PAL.mustard, PAL.mint, PAL.pink, PAL.sky];
 const HOOK_TIME = 2.2;
+/** seconds between pictures of the show sent to guests */
+const SNAP_EVERY = 0.04;
 
 export class Engine implements EngineApi {
   phase: Phase = 'attract';
@@ -40,10 +43,17 @@ export class Engine implements EngineApi {
   private faults = 0;
   private quality = (navigator.hardwareConcurrency || 8) <= 4 ? 0.8 : 1;    // adaptive resolution, 0.4..1
   private slowN = 0; private okN = 0;
+  /** set while playing with friends. A mirror means someone else is running the show. */
+  private wire: Wire | null = null;
+  private mirror: Mirror | null = null;
+  private snapT = 0; private snapN = 0;
+  private acks: number[] = [];
+  private cues: Cue[][] = [];
+  private bags: string[] = [];
 
   constructor(private canvas: HTMLCanvasElement, private settings: Settings) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
-    this.input = new Input(canvas, () => this.dash(), () => (this.phase === 'playing' ? this.pause() : undefined), () => this.pause());
+    this.input = new Input(canvas, () => this.dash(), () => (this.phase === 'playing' ? this.pause() : undefined), () => { if (!this.wire || document.hidden) this.pause(); });
     this.applySettings(settings);
     this.fx.onPop = (n) => { if (this.phase !== 'attract') audio.play('catch', n); };
     window.addEventListener('resize', this.resize);
@@ -73,11 +83,19 @@ export class Engine implements EngineApi {
     if (p !== 'playing') this.input.reset();
     this.canvas.style.cursor = p === 'playing' ? 'none' : 'default';
     this.emit({ type: 'phase', phase: p });
+    if (this.wire && !this.mirror && p !== 'attract') { this.flush(); this.wire.send({ t: 'phase', phase: p, boss: this.sim.bossType }); }
   }
 
   // ───────────── EngineApi ─────────────
-  startRun(cfg: RunConfig) {
+  startRun(cfg: RunConfig, wire: Wire | null = null) {
+    this.unwire();
+    this.wire = wire;
     this.newSim(cfg);
+    if (wire) {
+      this.sim.riders.forEach((r) => { if (r.seat) { r.steps = []; wire.send({ t: 'start', cfg, stage: [this.sim.rx, this.sim.ry], seat: r.seat }, r.seat); } });
+      this.acks = this.sim.riders.map(() => 0); this.cues = this.sim.riders.map(() => []); this.bags = [];
+      this.snapT = 0; this.snapN = 0;
+    }
     this.victory = false; this.ended = false;
     this.fx.clear();
     this.sim.startAct(1);
@@ -85,7 +103,32 @@ export class Engine implements EngineApi {
     audio.music('show');
     this.setPhase('playing');
   }
+  /** Take a seat in a show that another computer is running. */
+  joinRun(m: Extract<HostMsg, { t: 'start' }>, wire: Wire) {
+    this.unwire();
+    this.wire = wire;
+    this.newSim(m.cfg, m.stage, m.seat);
+    this.mirror = new Mirror(this.sim);
+    this.victory = false; this.ended = false;
+    this.fx.clear();
+    audio.duck(false);
+    audio.music('show');
+    this.phase = 'over'; // so that a rematch announces itself
+    this.setPhase('playing');
+  }
+  /** Something arrived from another computer. `from` is the seat it came from. */
+  receive(from: number, m: HostMsg | GuestMsg) {
+    if (!this.wire) return;
+    if (this.mirror) this.hear(m as HostMsg); else this.obey(from, m as GuestMsg);
+  }
+  /** A friend has gone. The show goes on without them. */
+  seatLeft(seat: number) {
+    if (!this.wire || this.mirror) return;
+    this.sim.leave(seat);
+    if (this.phase === 'draft' && this.sim.state === 'act') this.curtainUp();
+  }
   resumeRun(run: RunSave) {
+    this.unwire();
     this.newSim(run.cfg);
     this.victory = false; this.ended = false;
     this.fx.clear();
@@ -99,33 +142,45 @@ export class Engine implements EngineApi {
   }
   pause() {
     if (this.phase !== 'playing' || this.sim.state === 'dead') return;
+    if (this.mirror) this.wire!.send({ t: 'pause' });
     audio.duck(true);
     this.setPhase('paused');
   }
   resume() {
     if (this.phase !== 'paused') return;
+    if (this.mirror) this.wire!.send({ t: 'resume' });
     audio.duck(false);
-    this.sim.p.invuln = Math.max(this.sim.p.invuln, 0.8);
+    for (const { p } of this.sim.riders) p.invuln = Math.max(p.invuln, 0.8);
     this.setPhase('playing');
   }
-  quit() { audio.duck(false); this.fx.clear(); this.attract(); this.setPhase('attract'); }
+  quit() { this.unwire(); audio.duck(false); this.fx.clear(); this.attract(); this.setPhase('attract'); }
   pickProp(id: PropId) {
-    if (this.phase !== 'draft' || !this.sim.take(id)) return;
+    if (this.phase !== 'draft') return;
+    if (this.mirror) { this.wire!.send({ t: 'pick', id }); return; }
+    if (this.sim.take(id) && this.sim.state === 'act') this.curtainUp();
+  }
+  /** Everyone has picked, and the next act is on. */
+  private curtainUp() {
     audio.music(this.sim.bossType ? 'boss' : 'show');
     this.fx.clear();
     this.setPhase('playing');
-    this.emit({ type: 'checkpoint', run: this.sim.checkpoint('act') });
+    if (!this.wire) this.emit({ type: 'checkpoint', run: this.sim.checkpoint('act') });
   }
   reroll() {
     if (this.phase !== 'draft' || this.sim.rerolls <= 0 || !this.sim.options.length) return;
+    if (this.mirror) { this.wire!.send({ t: 'reroll' }); return; }
     this.sim.rerolls--;
     this.sim.rollDraft();
   }
-  dash() { if (this.phase === 'playing') this.sim.dash(); }
+  dash() {
+    if (this.phase !== 'playing') return;
+    if (!this.mirror) this.sim.dash();
+    else if (this.mirror.dash()) { audio.play('dash'); this.fx.puffs(this.sim.p.x, this.sim.p.y, 8); }
+  }
   encore(go: boolean) {
-    if (!this.victory) return;
+    if (!this.victory || this.mirror) return;
     this.victory = false;
-    if (go) { this.emit({ type: 'checkpoint', run: this.sim.checkpoint('draft') }); this.sim.rollDraft(); }
+    if (go) { if (!this.wire) this.emit({ type: 'checkpoint', run: this.sim.checkpoint('draft') }); this.sim.rollDrafts(); }
     else this.finish();
   }
   applySettings(s: Settings) {
@@ -148,13 +203,17 @@ export class Engine implements EngineApi {
     if (this.ended) return;
     this.ended = true;
     this.setPhase('over');
+    if (this.wire) for (const r of this.sim.crew) if (r.seat) this.wire.send({ t: 'end', summary: this.sim.as(r, () => ({ ...this.sim.summary(), char: r.look.char })) }, r.seat);
     this.emit({ type: 'runEnd', summary: this.sim.summary() });
   }
-  private newSim(cfg: RunConfig) {
+  private newSim(cfg: RunConfig, stage?: [number, number], seat = 0) {
     // the stage is shaped to the screen so every ring stays readable, phones included
     const portrait = this.H > this.W * 1.05, small = Math.min(this.W, this.H) < 520;
-    const [rx, ry] = portrait ? (small ? [345, 560] : [430, 640]) : small ? [620, 320] : [690, 392];
-    this.sim = new Sim(cfg, rx, ry, this.host());
+    // friends share one stage, so it takes the host's shape
+    const [rx, ry] = stage ?? (portrait ? (small ? [345, 560] : [430, 640]) : small ? [620, 320] : [690, 392]);
+    const own = this.host();
+    this.sim = new Sim(cfg, rx, ry, this.wire && !seat ? broadcast(own, () => this.sim, (cue, to) => this.cues[to]?.push(cue)) : own);
+    this.sim.seat = seat; this.sim.me = this.sim.riders[seat];
     // one stable HUD object across runs, so the UI can hold on to it
     this.hudRef = this.sim.hud = this.hudRef ? Object.assign(this.hudRef, this.sim.hud) : this.sim.hud;
     this.sticky.clear();
@@ -171,7 +230,10 @@ export class Engine implements EngineApi {
     // the menu's demo show must be silent and must not leak events into the UI
     const live = () => this.phase !== 'attract';
     const shake = (v: number) => { if (this.settings.shake) this.shake = Math.min(1, Math.max(this.shake, v)); };
-    const colors = () => RIBBONS[this.sim.cfg.ribbon].colors;
+    const colors = () => RIBBONS[this.sim.me.look.ribbon].colors;
+    const mine = () => this.sim.me.seat === this.sim.seat;
+    // holding the picture still for one player would leave the others behind
+    const solo = () => live() && !this.wire;
     return {
       touch: () => matchMedia('(pointer: coarse)').matches,
       emit: (e) => { if (!this.sim.god) this.emit(e); },
@@ -182,14 +244,15 @@ export class Engine implements EngineApi {
         const big = clamp(r.mult / 14, 0, 1);
         shake(0.12 + big * 0.5 + (r.hitBoss ? 0.25 : 0));
         this.punch = Math.max(this.punch, 0.012 + big * 0.045);
-        if (live()) { this.stop = Math.max(this.stop, 0.03 + big * 0.07); if (r.mult >= 7 || r.count >= 6) this.slow = Math.max(this.slow, 0.18 + big * 0.35); }
+        if (solo()) { this.stop = Math.max(this.stop, 0.03 + big * 0.07); if (r.mult >= 7 || r.count >= 6) this.slow = Math.max(this.slow, 0.18 + big * 0.35); }
         if (r.mult >= 14 && !this.settings.reducedFx) { this.flash = 0.45; this.flashC = PAL.cream; }
       },
       caught: (b, cx, cy) => this.fx.caught(b, cx, cy),
       hurt: (x, y) => {
         this.fx.add('hat', x, y - 95, 460, 1.7, 1, '', 900, -Math.PI / 2 + (Math.random() - 0.5) * 1.4);
         this.fx.stars(x, y - 40, 10, PAL.tomato); this.fx.puffs(x, y, 10);
-        shake(0.7); this.stop = 0.13; this.flash = this.settings.reducedFx ? 0.12 : 0.4; this.flashC = PAL.tomato;
+        if (!mine()) return;
+        shake(0.7); if (solo()) this.stop = 0.13; this.flash = this.settings.reducedFx ? 0.12 : 0.4; this.flashC = PAL.tomato;
         if (navigator.vibrate) navigator.vibrate(60);
       },
       cut: (pts) => this.fx.cut(pts, colors()),
@@ -207,18 +270,77 @@ export class Engine implements EngineApi {
         this.fx.label(x, y - 20, `+${n} ticket${n > 1 ? 's' : ''}`, 26, PAL.butter);
       },
       text: (x, y, s, big) => this.fx.label(x, y, s, big ? 38 : 24, big ? PAL.mustard : PAL.cream, big ? 1.3 : 0.7),
-      dashed: (x, y) => { this.fx.puffs(x, y, 8); this.punch = Math.max(this.punch, 0.008); },
+      dashed: (x, y) => { this.fx.puffs(x, y, 8); if (mine()) this.punch = Math.max(this.punch, 0.008); },
       puff: (x, y) => this.fx.puffs(x, y, 12),
       bossDown: (bs) => {
         for (const b of bs) { this.fx.caught([b], b.x, b.y - 10); this.fx.confetti(b.x, b.y, 110, 900); this.fx.stars(b.x, b.y, 24, PAL.mustard, 700); this.fx.shock(b.x, b.y, 420, PAL.mustard, 0.8, 50); }
-        shake(1); this.slow = 1.1; this.stop = 0.2; this.flash = this.settings.reducedFx ? 0.15 : 0.7; this.flashC = PAL.cream;
+        shake(1); if (solo()) { this.slow = 1.1; this.stop = 0.2; } this.flash = this.settings.reducedFx ? 0.15 : 0.7; this.flashC = PAL.cream;
       },
       clear: (bs) => {
         for (const b of bs) { this.fx.puffs(b.x, b.y, 4); this.fx.confetti(b.x, b.y, 5, 260); }
         this.fx.confetti(this.sim.p.x, this.sim.p.y, 50, 700); this.fx.shock(this.sim.p.x, this.sim.p.y, 700, PAL.butter, 0.7, 24);
-        this.slow = Math.max(this.slow, 0.45);
+        if (solo()) this.slow = Math.max(this.slow, 0.45);
       },
     };
+  }
+
+  // ───────────── friends ─────────────
+  private unwire() { this.wire = null; this.mirror = null; }
+  /** Guest: do what the host says has happened. */
+  private hear(m: HostMsg) {
+    const s = this.sim;
+    if (m.t === 'snap') this.mirror!.apply(m.s);
+    else if (m.t === 'cues') {
+      const own = this.host() as unknown as Record<string, (...a: unknown[]) => void>;
+      for (const [name, args, seat] of m.list) {
+        // our own dash has already been seen and heard
+        if (!CUES.has(name) || !s.riders[seat] || (seat === s.seat && (name === 'dashed' || (name === 'sfx' && args[0] === 'dash')))) continue;
+        s.as(s.riders[seat], () => own[name](...args));
+      }
+    } else if (m.t === 'props') {
+      const r = s.riders[m.seat];
+      if (!r) return;
+      r.hud.props = m.props; r.lv = {};
+      for (const id of m.props) r.lv[id] = (r.lv[id] ?? 0) + 1;
+    } else if (m.t === 'phase') {
+      if (m.phase === 'playing' && this.phase === 'draft') { audio.music(m.boss ? 'boss' : 'show'); this.fx.clear(); }
+      if (m.phase === 'paused' || m.phase === 'playing') audio.duck(m.phase === 'paused');
+      if (m.phase === 'dying') { audio.music('none'); this.hookFrom = s.p.x > 0 ? 1 : -1; this.hooked = false; }
+      this.setPhase(m.phase);
+    } else if (m.t === 'victory') { audio.play('victory'); this.emit({ type: 'victory' }); }
+    else if (m.t === 'end') { this.setPhase('over'); this.emit({ type: 'runEnd', summary: m.summary }); }
+  }
+  /** Host: do what a guest asks, if it makes sense. */
+  private obey(from: number, m: GuestMsg) {
+    const s = this.sim, r = s.riders[from];
+    if (!r || !from || r.gone) return;
+    if (m.t === 'step') {
+      const st = readStep(m);
+      if (!st || !(m.n > this.acks[from])) return;
+      this.acks[from] = m.n;
+      if (this.phase === 'playing') s.report(from, st);
+    } else if (m.t === 'pick') {
+      if (this.phase === 'draft' && isProp(m.id) && s.as(r, () => s.take(m.id)) && s.state === 'act') this.curtainUp();
+    } else if (m.t === 'reroll') {
+      if (this.phase === 'draft' && r.rerolls > 0 && r.options.length) { r.rerolls--; s.as(r, () => s.rollDraft()); }
+    } else if (m.t === 'pause') this.pause();
+    else if (m.t === 'resume') this.resume();
+  }
+  /** Host: send everything that has happened since the last frame. */
+  private flush() {
+    const w = this.wire!, s = this.sim;
+    for (const r of s.riders) {
+      const bag = r.hud.props.join();
+      if (this.bags[r.seat] !== bag) { this.bags[r.seat] = bag; w.send({ t: 'props', seat: r.seat, props: r.hud.props }); }
+      if (r.seat && this.cues[r.seat].length) w.send({ t: 'cues', list: this.cues[r.seat].splice(0) }, r.seat);
+    }
+  }
+  private report(real: number) {
+    this.flush();
+    this.snapT -= real;
+    if (this.snapT > 0 || (this.phase !== 'playing' && this.phase !== 'dying')) return;
+    this.snapT = SNAP_EVERY;
+    this.wire!.send({ t: 'snap', s: snapshot(this.sim, ++this.snapN, this.acks) }, undefined, true);
   }
 
   /** The graphics driver gave up (sleep, low memory, too many tabs). Pause, then repaint every cached picture. */
@@ -283,6 +405,7 @@ export class Engine implements EngineApi {
     this.shake = Math.max(0, this.shake - real * 2.4);
     this.punch *= Math.exp(-real * 7);
     this.flash = Math.max(0, this.flash - real * 2.6);
+    if (this.wire && !this.mirror) this.report(real);
     if (this.phase === 'paused') return;
     const s = this.sim;
     this.time += real;
@@ -295,7 +418,8 @@ export class Engine implements EngineApi {
       if (this.phase === 'attract') { this.bot.step(s, dt); s.hud.actScore = 0; s.hud.event = s.hud.event === 'lightsOut' ? null : s.hud.event; }
       else if (this.phase === 'playing') { const q = this.toScreen(s.p.x, s.p.y); s.want = this.input.heading(q.x, q.y); }
       const n = Math.max(1, Math.ceil(dt / (1 / 120)));
-      for (let i = 0; i < n; i++) s.update(dt / n);
+      if (this.mirror) this.wire!.send(this.mirror.tick(dt), 0, true);
+      else for (let i = 0; i < n; i++) s.update(dt / n);
       this.trailT -= dt;
       if (s.p.dashT > 0 && this.trailT <= 0) { this.trailT = 0.016; this.fx.add('streak', s.p.x + (Math.random() - 0.5) * 30, s.p.y - Math.random() * 60, 60, 0.3, 14, PAL.cream, 0, s.p.angle + Math.PI); }
       if (s.slip > 0 && Math.random() < 0.3) this.fx.puffs(s.p.x, s.p.y, 1);
@@ -305,6 +429,7 @@ export class Engine implements EngineApi {
     if (this.phase === 'playing') {
       const h = s.hud;
       audio.setIntensity(clamp(h.combo / 9 + (h.overtime ? 0.5 : 0) + (h.timeLeft < 10 ? 0.25 : 0) + (h.act - 1) * 0.04, 0, 1));
+      if (this.mirror) return; // the host says when an act is over
       if (s.state === 'dead') {
         this.setPhase('dying'); audio.music('none'); this.slow = 0.5;
         this.hookFrom = s.p.x > 0 ? 1 : -1; this.hooked = false;
@@ -314,12 +439,12 @@ export class Engine implements EngineApi {
           s.won = true; s.sum.won = true; s.hud.tickets += 50; this.victory = true;
           for (let i = 0; i < 6; i++) this.fx.confetti((i / 5 - 0.5) * s.rx * 1.6, -s.ry * 0.5, 50, 700);
           audio.play('victory');
-          this.setPhase('draft'); this.emit({ type: 'victory' });
-        } else { this.setPhase('draft'); this.emit({ type: 'checkpoint', run: s.checkpoint('draft') }); s.rollDraft(); }
+          this.setPhase('draft'); this.emit({ type: 'victory' }); this.wire?.send({ t: 'victory' });
+        } else { this.setPhase('draft'); if (!this.wire) this.emit({ type: 'checkpoint', run: s.checkpoint('draft') }); s.rollDrafts(); }
       }
     } else if (this.phase === 'dying') {
       if (!this.hooked && s.stateT > 0.95) { this.hooked = true; audio.play('hook'); }
-      if (s.stateT > HOOK_TIME) this.finish();
+      if (s.stateT > HOOK_TIME && !this.mirror) this.finish();
     }
   }
   private hooked = false;
@@ -354,9 +479,12 @@ export class Engine implements EngineApi {
     this.telegraphs(ctx, t);
     fx.under(ctx, t);
 
-    const cols = RIBBONS[s.cfg.ribbon].colors;
-    if (s.ghost.pts.length > 1) drawRibbon(ctx, [...s.ghost.pts, { x: -p.x, y: -p.y }], [PAL.plum, PAL.mint], { width: 14, time: t, hot: s.ghost.hot, alpha: 0.9, phase: s.ghost.cut });
-    if (s.ribbon.pts.length > 1 && !(p.dead && this.hooked)) drawRibbon(ctx, [...s.ribbon.pts, { x: p.x, y: p.y }], cols, { width: s.cfg.char === 'marcel' ? 19 : 15, time: t, hot: s.ribbon.hot, phase: s.ribbon.cut });
+    if (this.mirror && this.phase === 'playing') this.mirror.tail();
+    for (const { p, ribbon, ghost, look, gone } of s.riders) {
+      if (gone) continue;
+      if (ghost.pts.length > 1) drawRibbon(ctx, [...ghost.pts, { x: -p.x, y: -p.y }], [PAL.plum, PAL.mint], { width: 14, time: t, hot: ghost.hot, alpha: 0.9, phase: ghost.cut });
+      if (ribbon.pts.length > 1 && !(p.dead && this.hooked)) drawRibbon(ctx, [...ribbon.pts, { x: p.x, y: p.y }], RIBBONS[look.ribbon].colors, { width: p.char === 'marcel' ? 19 : 15, time: t, hot: ribbon.hot, phase: ribbon.cut });
+    }
 
     if (s.waves.length) { ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, s.rx, s.ry, 0, 0, TAU); ctx.clip(); }
     for (const w of s.waves) if (w.r > 0) {
@@ -371,15 +499,16 @@ export class Engine implements EngineApi {
     const vis = this.vis; const list = s.beasts;
     vis.length = 0; for (let i = 0; i < list.length; i++) vis.push(i);
     vis.sort((a, b) => list[a].y - list[b].y);
-    let drawn = false;
-    const me = () => { drawn = true; if (!p.dead) { drawPlayer(ctx, p, t); if (s.has('understudy')) { ctx.globalAlpha = 0.6; drawPlayer(ctx, { ...p, x: -p.x, y: -p.y, vx: -p.vx, vy: -p.vy, angle: p.angle + Math.PI, invuln: 0, hats: 1, lean: -p.lean }, t); ctx.globalAlpha = 1; } } };
+    const queue = s.riders.filter((r) => !r.gone).sort((a, b) => a.p.y - b.p.y);
+    let next = 0;
+    const rider = ({ p, lv, seat }: Rider) => { if (p.dead) { if (seat !== s.seat || this.phase === 'playing') this.fallen(ctx, p, t); } else { drawPlayer(ctx, p, t); if (lv.understudy) { ctx.globalAlpha = 0.6; drawPlayer(ctx, { ...p, x: -p.x, y: -p.y, vx: -p.vx, vy: -p.vy, angle: p.angle + Math.PI, invuln: 0, hats: 1, lean: -p.lean }, t); ctx.globalAlpha = 1; } } };
     for (const i of vis) {
       const b = list[i];
-      if (!drawn && b.y > p.y) me();
+      while (next < queue.length && b.y > queue[next].p.y) rider(queue[next++]);
       drawCritter(ctx, b, t);
       if (b.marked) { ctx.strokeStyle = PAL.pink; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(b.x, b.y - b.r, b.r * 1.3, t * 5, t * 5 + 4.4); ctx.stroke(); }
     }
-    if (!drawn) me();
+    while (next < queue.length) rider(queue[next++]);
     fx.flying(ctx, t);
 
     for (const b of s.balloons) if (b.t >= 0) drawBalloon(ctx, b.x, b.y, t + b.c, BALLOON[b.c % 5]);
@@ -392,13 +521,34 @@ export class Engine implements EngineApi {
     }
     fx.over(ctx);
 
-    if (s.dark > 0.02 && !p.dead) this.darkness(ctx, vw, vh, t);
-    if (p.dead) this.hook(ctx, vw, t);
+    if (s.dark > 0.02 && s.riding.length) this.darkness(ctx, vw, vh, t);
+    if (p.dead && s.state === 'dead') this.hook(ctx, vw, t);
+    if (queue.length > 1) this.tags(ctx);
     fx.text(ctx, clamp(0.72 / this.sc, 1, 1.7));
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (this.flash > 0.01) { ctx.globalAlpha = Math.min(0.6, this.flash); ctx.fillStyle = this.flashC; ctx.fillRect(0, 0, this.W, this.H); ctx.globalAlpha = 1; }
     if (this.phase === 'playing') this.cursor(ctx);
+  }
+
+  /** Down, not out: a rider waiting for a friend to ring them. */
+  private fallen(ctx: CanvasRenderingContext2D, p: Rider['p'], t: number) {
+    drawPlayer(ctx, { ...p, lean: Math.sin(t * 3) * 0.9, invuln: 0 }, t);
+    if (this.phase !== 'playing') return;
+    ctx.strokeStyle = PAL.mint; ctx.lineWidth = 5; ctx.setLineDash([14, 11]); ctx.lineDashOffset = -t * 45;
+    ctx.beginPath(); ctx.arc(p.x, p.y - 34, 74 + Math.sin(t * 5) * 5, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  }
+  /** Says who is who. */
+  private tags(ctx: CanvasRenderingContext2D) {
+    const s = this.sim, z = clamp(0.72 / this.sc, 1, 1.7);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `800 ${19 * z}px "Barlow Condensed", sans-serif`;
+    for (const { p, seat, look, gone } of s.riders) {
+      if (gone || (p.dead && this.phase !== 'playing')) continue;
+      const word = seat === s.seat ? 'You' : `P${seat + 1}`, w = ctx.measureText(word).width + 14 * z, y = p.y + 24 * z, h = 23 * z;
+      ctx.fillStyle = PAL.ink; ctx.fillRect(p.x - w / 2 - 3, y - h / 2 - 3, w + 6, h + 6);
+      ctx.fillStyle = RIBBONS[look.ribbon].colors[0]; ctx.fillRect(p.x - w / 2, y - h / 2, w, h);
+      ctx.fillStyle = look.ribbon === 'licorice' ? PAL.cream : PAL.ink; ctx.fillText(word, p.x, y + z);
+    }
   }
 
   private telegraphs(ctx: CanvasRenderingContext2D, t: number) {
@@ -429,7 +579,7 @@ export class Engine implements EngineApi {
   /** Hard-edged spotlights: posters don't do gradients. */
   private darkness(ctx: CanvasRenderingContext2D, vw: number, vh: number, t: number) {
     const s = this.sim, hole = (x: number, y: number, r: number) => { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU, true); };
-    const spots: [number, number, number][] = [[s.p.x, s.p.y - 20, 205]];
+    const spots: [number, number, number][] = s.riders.filter((r) => !r.gone).map(({ p }) => [p.x, p.y - 20, 205]);
     for (let i = 0; i < 2; i++) spots.push([Math.sin(t * 0.55 + i * 3.1) * s.rx * 0.68, Math.cos(t * 0.42 + i * 2.2) * s.ry * 0.62, 125]);
     for (const [grow, a] of [[1.18, 0.5], [1, 0.86]] as const) {
       ctx.globalAlpha = a * s.dark; ctx.fillStyle = PAL.ink;

@@ -1,4 +1,5 @@
 // Shared contracts between engine, art, audio, meta and UI.
+import type { GuestMsg, HostMsg, Wire } from './engine/wire';
 
 /** The five "suits". A ring's contents are scored like a poker hand of species. */
 export type Species = 'honk' | 'seal' | 'rabbit' | 'mime' | 'bear';
@@ -115,6 +116,8 @@ export interface RunSummary {
   bossesBeaten: CritterKind[];
   closeCalls: number;          // near misses
   maxOvertime: number;         // seconds survived in overtime in a cleared act
+  /** how many were in the show, when it was more than one */
+  party?: number;
   secrets: string[];           // ids: 'unlucky13' | 'pigeonFriend' | 'pacifist'
 }
 
@@ -166,7 +169,12 @@ export interface EngineApi {
   readonly hud: HudState;
   readonly phase: Phase;
   on(fn: (e: EngineEvent) => void): () => void;
-  startRun(cfg: RunConfig): void;
+  /** with a wire, the riders in `cfg.party` play from their own computers */
+  startRun(cfg: RunConfig, wire?: Wire | null): void;
+  /** ride in a show that someone else's computer is running */
+  joinRun(m: Extract<HostMsg, { t: 'start' }>, wire: Wire): void;
+  receive(from: number, m: HostMsg | GuestMsg): void;
+  seatLeft(seat: number): void;
   /** continue a saved run */
   resumeRun(run: RunSave): void;
   pause(): void;

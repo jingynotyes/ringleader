@@ -187,6 +187,13 @@ const add = <K extends string>(a: Partial<Record<K, number>>, b: Partial<Record<
 /** Pure: returns the updated save alongside what changed. Caller stores it. */
 export function applyRun(prev: Save, r: RunSummary): RunResult {
   const s: Save = { ...prev, best: { ...prev.best, score: [...prev.best.score] } };
+  const log = (): RunLog[] => [{ score: r.score, act: r.act, won: r.won, char: r.char, billing: r.billing, daily: r.daily, cause: r.cause, at: Date.now() }, ...prev.runs].slice(0, 10);
+  if (r.party) {
+    // A crew's score is not one rider's record or feat. Everyone keeps the tickets.
+    s.tickets += r.tickets;
+    s.runs = log();
+    return { save: s, newRecords: [], newFeats: [], newUnlocks: { props: [], chars: [], ribbons: [], billing: null }, ticketsEarned: r.tickets };
+  }
   const l = prev.life;
   const newDay = !!r.daily && !prev.daily[r.daily];
   s.life = {
@@ -236,7 +243,7 @@ export function applyRun(prev: Save, r: RunSummary): RunResult {
   }
   const ticketsEarned = r.tickets + newFeats.reduce((a, f) => a + f.reward, 0);
   s.tickets += ticketsEarned;
-  s.runs = [{ score: r.score, act: r.act, won: r.won, char: r.char, billing: r.billing, daily: r.daily, cause: r.cause, at: Date.now() }, ...prev.runs].slice(0, 10);
+  s.runs = log();
   return { save: s, newRecords, newFeats, newUnlocks, ticketsEarned };
 }
 

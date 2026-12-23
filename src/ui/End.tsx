@@ -35,7 +35,7 @@ function useShare(r: RunSummary) {
   return { text, say, manual, share, close: () => { setManual(false); setSay(''); } };
 }
 
-export function EndScreen({ summary: r, result, hidden, onReplay, onMenu }: { summary: RunSummary; result: RunResult; hidden: boolean; onReplay: () => void; onMenu: () => void }) {
+export function EndScreen({ summary: r, result, hidden, company, onReplay, onMenu }: { summary: RunSummary; result: RunResult; hidden: boolean; company: 'host' | 'guest' | null; onReplay: () => void; onMenu: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const shareBtn = useRef<HTMLButtonElement>(null);
   const { text, say, manual, share, close } = useShare(r);
@@ -76,7 +76,7 @@ export function EndScreen({ summary: r, result, hidden, onReplay, onMenu }: { su
           </section>}
           <div className="end-main">
             <section className="end-score">
-              <p className="end-by">{CHARACTERS[r.char].name}, {r.daily ? 'daily show' : BILLINGS[r.billing].name}{top && <span className="stamp big">{top}</span>}</p>
+              <p className="end-by">{CHARACTERS[r.char].name}, {r.daily ? 'daily show' : BILLINGS[r.billing].name}{r.party ? `, ${r.party} riders` : ''}{top && <span className="stamp big">{top}</span>}</p>
               <p className={`final${r.score >= 1e6 ? ' long' : ''}`}><CountUp to={r.score} ms={1100} delay={200} /></p>
               <p className="end-tickets"><Ticket n={ticketsEarned} /> earned, {fmt(save.tickets)} in the tin</p>
               {goal && <div className="goal"><p><b>{goal.label}</b><span>{goal.have >= goal.need ? 'Affordable. Visit the dressing room.' : goal.unit === 'tickets' ? `${fmt(goal.have)} of ${fmt(goal.need)} tickets` : `${goal.unit}, ${fmt(goal.have)} so far`}</span></p><Meter have={goal.have} need={goal.need} label={goal.label} /></div>}
@@ -102,9 +102,9 @@ export function EndScreen({ summary: r, result, hidden, onReplay, onMenu }: { su
           <p role="status">{say}</p>
         </div>
         <footer>
-          <Btn className="slab" onClick={onReplay}>Again <kbd>R</kbd></Btn>
+          {company === 'guest' ? <p className="end-wait">Your host can start another show</p> : <Btn className="slab" onClick={onReplay}>Again <kbd>R</kbd></Btn>}
           <Btn ref={shareBtn} className="slab share-btn" onClick={() => void share()}>Share</Btn>
-          <Btn className="line ink" onClick={onMenu}>Menu</Btn>
+          <Btn className="line ink" onClick={onMenu}>{company ? 'Back to the world' : 'Menu'}</Btn>
         </footer>
       </div>
     </div>

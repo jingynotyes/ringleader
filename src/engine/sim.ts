@@ -371,6 +371,7 @@ export class Sim {
     const s = this.sum;
     s.score = Math.round(this.hud.score); s.time = this.time; s.won = this.won;
     s.tickets = this.hud.tickets; s.props = [...this.hud.props];
+    if (this.riders.length > 1) s.party = this.riders.length;
     if (this.won && !s.cause) s.cause = 'Took a bow, and meant it.';
     return s;
   }

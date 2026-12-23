@@ -24,12 +24,22 @@ npm run dev
 
 Keys can be rebound in settings.
 
+## Playing with friends
+
+"Play with friends" on the title screen opens a world for up to four riders. Send the link or the five-letter code. The player who opened it runs the show on their computer, so they need to keep the game open. The others ride themselves and are told what happens.
+
+Browsers connect to each other directly over WebRTC. [PeerJS](https://peerjs.com)'s free public server introduces them, and no game data goes through it. To test without it, run `npx peerjs --port 9000` and start the game with `VITE_BROKER=localhost:9000 npm run dev`.
+
+A crew's score earns everyone the tickets, but does not count as a personal record or feat.
+
 ## Code map
 
 - `src/content.ts`: hands, critters, props, characters, events, palette. Start here to tweak the game.
 - `src/engine/sim.ts`: the whole game simulation. No DOM, so it runs headless.
 - `src/engine/engine.ts`: loop, camera, drawing order, phases. `fx.ts` is particles, `input.ts` is controls.
 - `src/engine/bot.ts`: plays the show behind the menu, the balance test and the stress test (`stress.ts`).
+- `src/engine/wire.ts`: what the host and guests of a world send each other, and the guest's copy of the show.
+- `src/net/party.ts`: opening, joining and leaving worlds.
 - `src/art/`: every critter, character, icon and the big top, drawn in canvas code.
 - `src/audio/`: synthesised sound effects and generative circus music.
 - `src/meta/`: save data, feats, unlocks, daily show, score sharing.

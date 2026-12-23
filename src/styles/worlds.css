@@ -1,0 +1,30 @@
+/* Worlds: playing with friends. */
+.poster-worlds { width: min(880px, 100%); }
+.worlds { display: flex; flex-direction: column; gap: 16px; }
+.doors { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.doors > * { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 16px 20px 22px; border: 4px solid var(--ink); background: var(--butter); }
+.doors h3 { font-size: 30px; } .doors .slab { margin-top: auto; } .doors .row { gap: 12px; flex-wrap: nowrap; margin-top: auto; width: 100%; }
+.worlds input { font: 700 20px/1.2 var(--text); padding: 8px 12px 10px; border: 4px solid var(--ink); border-radius: 0; background: #fff8e6; color: var(--ink); min-width: 0; -webkit-user-select: text; user-select: text; }
+.worlds input.code { flex: 1; width: 100%; font: 400 32px/1.1 var(--display); text-transform: uppercase; letter-spacing: .06em; } .worlds input.code::placeholder { color: #c9b184; }
+.worlds-note { font-weight: 700; font-size: 21px; text-wrap: balance; } .worlds-note:empty { display: none; }
+.worlds > .text { align-self: flex-start; }
+.world-sign { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 4px 20px; background: var(--night); color: var(--cream); border: 4px solid var(--ink); outline: 4px solid var(--mustard); outline-offset: -11px; padding: 20px 26px; }
+.world-sign > p:first-child { font-weight: 800; font-size: 24px; } .world-sign strong { font: 400 clamp(36px, 4.4vw, 48px)/1 var(--display); color: var(--mustard); letter-spacing: .05em; -webkit-user-select: text; user-select: text; }
+.world-sign input { font-size: 17px; width: 100%; } .world-say { grid-column: 1 / -1; font-weight: 700; } .world-say:empty { display: none; }
+.crew { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.crew li { display: flex; flex-direction: column; align-items: center; border: 4px solid var(--ink); background: var(--butter); padding: 8px 6px 0; overflow: hidden; min-height: 190px; }
+.crew b { font: 400 21px/1.1 var(--display); } .crew span { font-weight: 700; padding-bottom: 8px; } .crew i { margin-top: auto; align-self: stretch; height: 16px; margin-inline: -6px; border-top: 4px solid var(--ink); }
+.crew .empty { justify-content: center; border-style: dashed; background: none; } .crew .empty span { color: #6b4b3b; padding: 0; }
+.world-go { display: flex; align-items: center; gap: 22px; } .world-go .slab { flex: none; } .world-go p { flex: 1; font-size: 21px; } .world-go .text { flex: none; }
+.draft-wait { position: absolute; bottom: 9vh; z-index: 2; font-size: 27px; font-weight: 800; paint-order: stroke; -webkit-text-stroke: 7px var(--ink); animation: fade .3s .4s backwards; }
+.end-wait { font-weight: 700; font-size: 21px; }
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .doors { grid-template-columns: minmax(0, 1fr); gap: 14px; } .doors > * { padding: 12px 14px 18px; } .doors h3 { font-size: 26px; }
+  .world-sign { grid-template-columns: auto 1fr; padding: 18px; } .world-sign .slab, .world-sign input { grid-column: 1 / -1; margin-top: 6px; }
+  .crew { grid-template-columns: 1fr 1fr; } .crew li { min-height: 172px; }
+  .world-go { flex-direction: column; align-items: stretch; text-align: center; gap: 12px; } .world-go .text { align-self: center; }
+}
+@media (max-height: 520px) {
+  .crew li { min-height: 132px; } .crew canvas { width: 62px !important; height: 62px !important; } .world-sign strong { font-size: 34px; }
+}

@@ -8,12 +8,13 @@ import { audio } from '../audio/audio';
 import { Btn, Meter, Portrait, PropIcon, Rule, Ticket, fmt, keyName } from './bits';
 import { RingDemo } from './RingDemo';
 import { SettingsPanel } from './Settings';
+import { Worlds } from './Worlds';
 import type { PanelId } from './Title';
 
-interface Props { id: PanelId; save: Save; onClose: () => void; onSettings: (s: Settings) => void; onDaily: () => void; dailyNote?: string }
-const TITLES: Record<PanelId, string> = { daily: 'Daily show', dressing: 'Dressing room', collection: 'Collection', stats: 'Stats', how: 'How to play', settings: 'Settings' };
+interface Props { id: PanelId; save: Save; onClose: () => void; onSettings: (s: Settings) => void; onDaily: () => void; onStartWorld: () => void; dailyNote?: string }
+const TITLES: Record<PanelId, string> = { daily: 'Daily show', worlds: 'Worlds', dressing: 'Dressing room', collection: 'Collection', stats: 'Stats', how: 'How to play', settings: 'Settings' };
 
-export function Panel({ id, save, onClose, onSettings, onDaily, dailyNote }: Props) {
+export function Panel({ id, save, onClose, onSettings, onDaily, onStartWorld, dailyNote }: Props) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const from = document.activeElement as HTMLElement | null;
@@ -30,6 +31,7 @@ export function Panel({ id, save, onClose, onSettings, onDaily, dailyNote }: Pro
         </header>
         <div className="poster-body">
           {id === 'daily' && <DailyPanel save={save} onGo={onDaily} note={dailyNote} />}
+          {id === 'worlds' && <Worlds save={save} onStart={onStartWorld} />}
           {id === 'dressing' && <Dressing save={save} />}
           {id === 'collection' && <Collection save={save} />}
           {id === 'stats' && <Stats save={save} />}

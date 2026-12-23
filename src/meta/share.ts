@@ -4,7 +4,7 @@ import { dateKey } from './daily';
 
 /** Always the public address, so a score shared from a local copy still leads somewhere. */
 const HOME = 'https://jingynotyes.github.io/ringleader/';
-const PARAM = 'daily';
+const PARAM = 'daily', WORLD = 'world';
 const num = (n: number) => Math.round(n).toLocaleString('en-US');
 
 /** Null unless the key is a real calendar day. */
@@ -21,7 +21,7 @@ export function shareText(r: RunSummary): string {
   const hand = r.bestHand && HANDS[r.bestHand.hand];
   return [
     day ? `Ringleader daily show, ${longDate(day)}` : 'Ringleader',
-    `${num(r.score)} points, reached act ${r.act}`,
+    `${num(r.score)} points${r.party ? ` with ${r.party} riders` : ''}, reached act ${r.act}`,
     // Secret hands stay secret until you make one.
     ...(r.bestHand && hand ? [`Best hand: ${hand.secret ? '? ? ?' : hand.name}, ${num(r.bestHand.total)}`] : []),
     day ? `${HOME}?${PARAM}=${r.daily}` : HOME,
@@ -39,10 +39,17 @@ export function readInvite(search = location.search, today = dateKey()): Invite 
   return { note: key < today ? `The ${longDate(day)} show has closed. Here is today’s.` : `The ${longDate(day)} show has not opened here yet. Here is today’s.` };
 }
 
-/** Drop the date from the address bar, so a reload or a bookmark does not keep reopening it. */
+export const worldLink = (code: string) => `${HOME}?${WORLD}=${code}`;
+/** The world a friend's link leads to, or null. */
+export function readWorld(search = location.search): string | null {
+  const code = (new URLSearchParams(search).get(WORLD) ?? '').toUpperCase();
+  return /^[A-Z]{5}$/.test(code) ? code : null;
+}
+
+/** Drop the date or world from the address bar, so a reload or a bookmark does not keep reopening it. */
 export function clearInvite() {
   const url = new URL(location.href);
-  if (!url.searchParams.has(PARAM)) return;
-  url.searchParams.delete(PARAM);
+  if (!url.searchParams.has(PARAM) && !url.searchParams.has(WORLD)) return;
+  url.searchParams.delete(PARAM); url.searchParams.delete(WORLD);
   try { history.replaceState(history.state, '', url); } catch { /* some embeds forbid it; harmless */ }
 }
