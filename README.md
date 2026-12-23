@@ -2,6 +2,10 @@
 
 You ride a unicycle that can't stop, trailing a ribbon. Cross your own ribbon to close a ring, and everything inside is scored like a poker hand.
 
+**Play it:** https://jingynotyes.github.io/ringleader/
+
+To run it locally:
+
 ```bash
 npm install
 npm run dev
