@@ -1,12 +1,44 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { CritterKind, RunSummary } from '../types';
 import { BILLINGS, CHARACTERS, CRITTERS, HANDS, PROPS, RIBBONS } from '../content';
 import { nextGoal, type RunResult } from '../meta/save';
+import { shareText } from '../meta/share';
 import { audio } from '../audio/audio';
 import { Btn, CountUp, Meter, Portrait, PropIcon, Rule, Ticket, fmt } from './bits';
 
+const selectOnMount = (el: HTMLTextAreaElement | null) => { el?.focus(); el?.select(); };
+
+/** Share sheet if there is one, then the clipboard, then a box to copy from by hand. */
+function useShare(r: RunSummary) {
+  const [say, setSay] = useState('');
+  const [manual, setManual] = useState(false);
+  const busy = useRef(false);
+  const text = shareText(r);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setManual(false); setSay('Copied. Paste it to a friend.');
+    } catch { setManual(true); setSay('Copy your score from the box.'); }
+  };
+  const share = async () => {
+    if (busy.current) return; // the share sheet is already up
+    busy.current = true;
+    setSay('');
+    try {
+      if (!navigator.share) await copy();
+      else await navigator.share({ text }).then(() => { setManual(false); setSay('Shared.'); }, (e: unknown) => {
+        // Closing the sheet is a decision, not a failure.
+        if ((e as DOMException | null)?.name !== 'AbortError') return copy();
+      });
+    } finally { busy.current = false; }
+  };
+  return { text, say, manual, share, close: () => { setManual(false); setSay(''); } };
+}
+
 export function EndScreen({ summary: r, result, hidden, onReplay, onMenu }: { summary: RunSummary; result: RunResult; hidden: boolean; onReplay: () => void; onMenu: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const shareBtn = useRef<HTMLButtonElement>(null);
+  const { text, say, manual, share, close } = useShare(r);
   const { newRecords, newFeats, newUnlocks: u, ticketsEarned, save } = result;
   const unlocks = u.props.length + u.chars.length + u.ribbons.length + (u.billing !== null ? 1 : 0);
   useEffect(() => {
@@ -63,8 +95,15 @@ export function EndScreen({ summary: r, result, hidden, onReplay, onMenu }: { su
             </ul>
           </section>}
         </div>
+        <div className={`share${say || manual ? ' open' : ''}`}>
+          {manual && <textarea readOnly rows={5} value={text} aria-label="Your score, ready to copy" spellCheck={false}
+            ref={selectOnMount} onFocus={(e) => e.currentTarget.select()}
+            onKeyDown={(e) => { if (e.key === 'Escape') { close(); shareBtn.current?.focus(); } }} />}
+          <p role="status">{say}</p>
+        </div>
         <footer>
           <Btn className="slab" onClick={onReplay}>Again <kbd>R</kbd></Btn>
+          <Btn ref={shareBtn} className="slab share-btn" onClick={() => void share()}>Share</Btn>
           <Btn className="line ink" onClick={onMenu}>Menu</Btn>
         </footer>
       </div>

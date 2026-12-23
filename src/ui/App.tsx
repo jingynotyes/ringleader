@@ -4,6 +4,7 @@ import { audio } from '../audio/audio';
 import type { DraftOption, EngineApi, EngineEvent, Phase, RunConfig, RunSave, RunSummary, Settings } from '../types';
 import { applyRun, getSave, loadRun, saveRun, setSave, unlockedProps, useSave, type RunResult } from '../meta/save';
 import { dailyConfig, dailyFor } from '../meta/daily';
+import { clearInvite, readInvite } from '../meta/share';
 import { Title, type PanelId } from './Title';
 import { Panel } from './Panel';
 import { Hud } from './Hud';
@@ -22,7 +23,8 @@ export function App() {
   const [draft, setDraft] = useState<{ options: DraftOption[]; rerolls: number; deal: number } | null>(null);
   const [victory, setVictory] = useState(false);
   const [end, setEnd] = useState<{ summary: RunSummary; result: RunResult } | null>(null);
-  const [panel, setPanel] = useState<PanelId | null>(null);
+  const [invite, setInvite] = useState(readInvite);
+  const [panel, setPanel] = useState<PanelId | null>(invite ? 'daily' : null);
   const [kept, setKept] = useState<RunSave | null>(loadRun);
   const lastCfg = useRef<RunConfig | null>(null);
   // Listeners registered once read the latest state from here.
@@ -78,6 +80,7 @@ export function App() {
       if (e.repeat || document.querySelector('[data-capturing]')) return;
       if (pan) { if (e.code === 'Escape') { eat(); audio.play('click'); setPanel(null); } return; }
       if (over) {
+        if (el?.tagName === 'TEXTAREA') return; // copying a score by hand
         if (e.code === 'KeyR' || (e.code === 'Enter' && !onControl)) { eat(); replay(); }
         else if (e.code === 'Escape') { eat(); toMenu(); }
       } else if (p === 'paused' && !vic) {
@@ -130,7 +133,8 @@ export function App() {
   useEffect(() => { if (phase !== 'attract' || engine) audio.duck(phase === 'paused' && !victory); }, [phase, victory, engine]);
 
   // settings can erase or replace the career, so look again when a panel closes
-  useEffect(() => { if (!panel) setKept(loadRun()); }, [panel]);
+  useEffect(() => { if (!panel) { setKept(loadRun()); setInvite(null); } }, [panel]);
+  useEffect(clearInvite, []);
 
   const onSettings = useCallback((next: Settings) => {
     setSave((s) => ({ ...s, settings: next }));
@@ -149,7 +153,7 @@ export function App() {
       {engine && phase === 'paused' && !victory && !end && <PauseMenu hidden={!!panel} onResume={() => engine.resume()} onRestart={replay} onSettings={() => setPanel('settings')} onQuit={toMenu} />}
       {engine && victory && !end && <Victory score={engine.hud.score} onChoose={(go) => { setVictory(false); engine.encore(go); }} />}
       {end && <EndScreen {...end} hidden={!!panel} onReplay={replay} onMenu={toMenu} />}
-      {panel && <Panel id={panel} save={save} onClose={() => setPanel(null)} onSettings={onSettings} onDaily={playDaily} />}
+      {panel && <Panel id={panel} save={save} onClose={() => setPanel(null)} onSettings={onSettings} onDaily={playDaily} dailyNote={invite?.note} />}
     </div>
   );
 }
