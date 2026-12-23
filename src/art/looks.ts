@@ -56,6 +56,24 @@ const HAT: Record<HatId, (c: C, band: string) => void> = {
     ln(c, 'M-11 -2.5 Q0 1.5 11 -2.5', PAL.butter, 2.4); E(c, 0, -5.5, 3, 3.4, band, 2.2);
     for (const [x, y] of [[-14, -15.5], [0, -19.5], [14, -15.5]]) E(c, x, y, 2.4, 2.4, PAL.cream, 2);
   },
+  captain: (c, band) => {
+    form(c, 'M-15 -8 C-17 -20 17 -20 15 -8 L11 -4 L-11 -4Z', '#fffaf0', 'M-15 -8 C-16 -15 -10 -18 -5 -17.500 C-9 -13 -9 -8 -8 -4 L-11 -4Z', undefined, 3);
+    sh(c, 'M-11.5 -6 Q0 -3 11.5 -6 L11.5 1 Q0 4.500 -11.5 1Z', '#33548f', 2.6); sh(c, 'M-10 1 Q0 5 13 0 Q15 6 2 7 Q-8 7 -10 1Z', INK, 2);
+    E(c, 0, -9.5, 3.6, 3.6, PAL.mustard, 2); star(c, 0, -9.5, 2.4, band, 0);
+  },
+  bobble: (c, band) => {
+    form(c, 'M-12 0 C-14 -20 14 -20 12 0Z', band, 'M-12 0 C-13 -12 -8 -16 -3 -15.500 C-7 -10 -7 -5 -6 0Z', undefined, 3);
+    c.save(); c.beginPath(); c.moveTo(-12, 0); c.bezierCurveTo(-14, -20, 14, -20, 12, 0); c.clip(); ln(c, 'M-13 -7 L-9 -11 L-5 -7 L-1 -11 L3 -7 L7 -11 L13 -6', PAL.cream, 2.6); c.restore();
+    sh(c, 'M-13.500 -3 Q0 1 13.500 -3 L13.500 2.500 Q0 6.500 -13.500 2.500Z', PAL.cream, 3); ln(c, 'M-7 -.5 L-7 3.600 M0 .6 L0 4.600 M7 -.5 L7 3.600', '#d8bf94', 1.6);
+    E(c, 0, -18, 5, 4.8, PAL.cream, 2.8);
+  },
+  pumpkin: (c, band) => {
+    const O = '#f58a2c';
+    ln(c, 'M0 -15 Q0 -21 5 -21', INK, 6); ln(c, 'M0 -15 Q0 -21 5 -21', '#4c9a5b', 2.4);
+    E(c, -7.5, -6, 7.500, 9, dk(O, .2), 3); E(c, 7.500, -6, 7.500, 9, O, 3); E(c, 0, -6, 7.500, 10, lt(O, .15), 2.6);
+    sh(c, 'M-8 -8 L-5.500 -12 L-3 -8Z M3 -8 L5.500 -12 L8 -8Z M-7 -4 L-4 -2.500 L-2 -4.500 L0 -2.500 L2 -4.500 L4 -2.500 L7 -4 Q4 1.500 0 1.500 Q-4 1.500 -7 -4Z', PAL.butter, 1.6);
+    sh(c, 'M-12 1 Q0 5.500 12 1 L12 4 Q0 8 -12 4Z', band, 2.2);
+  },
 };
 export const hatStyle = (c: C, id: HatId | undefined, band: string) => HAT[id ?? 'topper'](c, band);
 

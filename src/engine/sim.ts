@@ -1,7 +1,8 @@
-import { ACT_NAMES, CHARACTERS, CRITTERS, EVENTS, FAME_CAP, FINAL_ACT, HANDS, HELD, PARADE_CAP, PERFECT_ROUNDNESS, POUNCE, PROPS, SPECIES } from '../content';
+import { ACT_NAMES, CHARACTERS, CRITTERS, CROWD_PROPS, EVENTS, FAME_CAP, FINAL_ACT, HANDS, HELD, PARADE_CAP, PERFECT_ROUNDNESS, PLACE_NIGHTS, PLACES, POUNCE, PROPS, SCORE_PROPS, SPECIES } from '../content';
 import type {
   Critter, CritterKind, DraftOption, EngineEvent, EventId, HandResult, Held, HeldId, HudState, PartyMember, Player, PropId, PropShare, RunConfig, RunSave, RunSummary, Sfx, Species,
 } from '../types';
+import { Errand } from './errand';
 import { evaluate } from './hands';
 import { circlePoly, clamp, dist, distToSeg, inPoly, makeRng, pickWeighted, polyInfo, segHit, TAU, wrap, type Pt, type Rng } from './math';
 
@@ -93,9 +94,13 @@ export interface Host {
   streak(x: number, y: number, n: number): void;
 }
 
+/** What comes flying in overtime, and what the papers say about it. */
+const LATE = { top: 'Reviewed by tomato.', harbour: 'Hit by a fish. The gulls sent it.', lake: 'Lost a snowball fight.', garden: 'Beaned by a turnip.' };
+
 const lengthOf = (pts: Pt[]) => { let l = 0; for (let i = 1; i < pts.length; i++) l += dist(pts[i].x, pts[i].y, pts[i - 1].x, pts[i - 1].y); return l; };
 
 /** Limits for the props that build something up. */
+const ICE_GRIP = 3.4;
 const SHAVES = 3, NERVES = 5, SMALL_RING = 3, CLOWN_EVERY = 3, HERD_CAP = 26;
 /** combos that get a fuss made of them */
 const STREAKS = [5, 10, 15, 20];
@@ -142,9 +147,11 @@ export class Sim {
   bossType: 'bertha' | 'twins' | 'critic' | null = null;
   private floor = { x: 0, y: 0, vx: 0, vy: 0, a: 0 }; // the dance circle
   private snipT = 0; // shared by every crab, whoever's ribbon it was
+  /** the job, in worlds other than the Big Top */
+  errand: Errand | null = null;
   private echoes: Echo[] = [];
   private nextId = 1;
-  private rs: Rng;
+  rs: Rng;
   private rd: Rng;
   private spawnT = 0;
   private eventAt = 0;
@@ -161,23 +168,24 @@ export class Sim {
   private actRings = 0;
   private lionAt = Infinity; // seconds into this act when the secret guest turns up
 
-  constructor(public cfg: RunConfig, public rx: number, public ry: number, private host: Host) {
+  constructor(public cfg: RunConfig, public rx: number, public ry: number, readonly host: Host) {
     this.rs = makeRng(cfg.seed);
     this.rd = makeRng(cfg.seed ^ 0x5bd1e995);
+    if (cfg.place) this.errand = new Errand(this, cfg.place);
     const party = partyOf(cfg);
     party.forEach((who, i) => this.riders.push(this.makeRider(who, i, party.length)));
     this.me = this.riders[0];
     this.sum = {
       score: 0, act: 1, won: false, char: cfg.char, billing: cfg.billing, daily: cfg.daily, time: 0, loops: 0, perfects: 0, biggest: 0,
       bestCombo: 0, hatsLost: 0, tickets: 0, bestHand: null, hands: {}, caught: {}, props: [], seenProps: [], cause: '', bossesBeaten: [],
-      closeCalls: 0, maxOvertime: 0, secrets: [],
+      closeCalls: 0, maxOvertime: 0, secrets: [], ...(cfg.place && { place: cfg.place }),
     };
     this.each(() => { for (const id of cfg.startProps) this.addProp(id); });
     // a trunk packed with its own dice, so carrying one changes nothing else about the show
     this.each(() => {
       const packed = makeRng(cfg.seed ^ 0x7a11c0de ^ (this.me.seat * 7919));
       for (let i = this.held('travelTrunk'); i > 0; i--) {
-        const fits = this.me.who.pool.filter((id) => PROPS[id].rarity === 'common' && this.has(id) < PROPS[id].max);
+        const fits = this.pool.filter((id) => PROPS[id].rarity === 'common');
         if (fits.length) this.addProp(fits[Math.floor(packed() * fits.length)]);
       }
     });
@@ -186,11 +194,11 @@ export class Sim {
     const ch = CHARACTERS[who.char], cfg = this.cfg;
     let hats = ch.hats - (cfg.billing >= 3 ? 1 : 0);
     if (cfg.mutators.includes('oneHat')) hats = 1;
-    hats = Math.max(1, hats) + worth(who.held, 'hatBox');
+    hats = Math.max(1, hats) + worth(who.held, 'hatBox') + (cfg.place ? 1 : 0); // packed a spare for the trip
     const p: Player = { x: (seat - (of - 1) / 2) * 120, y: this.ry * 0.35, vx: 0, vy: 0, angle: -Math.PI / 2, lean: 0, wheel: 0, hats, invuln: 1.5, dashT: 0, squash: 0, t: 0, char: who.char, look: who.look, dead: false };
     const hud: HudState = {
       score: 0, act: 0, actName: '', actScore: 0, quota: 1, boss: null, timeLeft: 0, overtime: false, hats, maxHats: hats,
-      combo: 0, comboT: 0, dash: 1, tickets: 0, props: [], tally: {}, event: null, held: who.held ?? null, heldSpent: false,
+      combo: 0, comboT: 0, dash: 1, tickets: 0, props: [], tally: {}, event: null, place: cfg.place ?? null, orders: [], held: who.held ?? null, heldSpent: false,
     };
     // everyone after the first reads and writes the show's numbers on the first rider's HUD
     if (seat) for (const k of Object.keys(hud) as (keyof HudState)[]) if (!(OWN_HUD as readonly string[]).includes(k))
@@ -255,10 +263,19 @@ export class Sim {
       else if (h.actScore >= h.quota) this.finishAct();
     } else if (this.state === 'wait') this.whenPicked();
   }
-  private quota() { return Math.round((quotaFor(this.hud.act, this.cfg.billing) * partyQuota(this.crew.length)) / 10) * 10; }
+  private quota() { return this.errand ? this.errand.quota(this.hud.act, this.crew.length) : Math.round((quotaFor(this.hud.act, this.cfg.billing) * partyQuota(this.crew.length)) / 10) * 10; }
   private curtain(cause: string) { this.state = 'dead'; this.stateT = 0; this.sum.cause = cause; this.setCoach(9); }
 
   // ───────────────────────── helpers ─────────────────────────
+  /** the act that wins the show */
+  get finale() { return this.errand ? PLACE_NIGHTS : FINAL_ACT; }
+  /** How far into a Big Top show this would be. Other worlds are shorter, so they climb faster. */
+  get level() { return this.errand ? Math.round(this.hud.act * 1.4 - 0.4) : this.hud.act; }
+  /** Props this rider could still be offered. */
+  private get pool() {
+    const place = this.cfg.place;
+    return this.me.who.pool.filter((id) => this.has(id) < PROPS[id].max && !(place && (SCORE_PROPS.has(id) || (place !== 'harbour' && CROWD_PROPS.has(id)))));
+  }
   has(id: PropId) { return this.lv[id] ?? 0; }
   /** the most of a prop that anyone has, for props that change who turns up */
   private party(id: PropId) { return this.riders.reduce((n, r) => Math.max(n, r.gone ? 0 : r.lv[id] ?? 0), 0); }
@@ -274,8 +291,8 @@ export class Sim {
   get comboWindow() { return 5 + 1.5 * this.has('crowdPleaser'); }
   get perfectAt() { return PERFECT_ROUNDNESS - 0.05 * this.has('perfectionist'); }
   private get critSpeed() {
-    return (1 + Math.min(0.5, (this.hud.act - 1) * 0.035)) * (this.cfg.billing >= 1 ? 1.12 : 1) * (this.mut('speedy') ? 1.25 : 1) *
-      (this.hud.act === 1 ? (this.cfg.tutorial ? 0.65 : 0.8) : this.hud.act === 2 ? 0.9 : 1) * (this.hud.overtime ? 1.15 : 1);
+    return (1 + Math.min(0.5, (this.level - 1) * 0.035)) * (this.cfg.billing >= 1 ? 1.12 : 1) * (this.mut('speedy') ? 1.25 : 1) *
+      (this.hud.act === 1 ? (this.cfg.tutorial ? 0.65 : 0.8) : this.level === 2 ? 0.9 : 1) * (this.hud.overtime ? 1.15 : 1);
   }
   private get areaScale() { return clamp((this.rx * this.ry) / 327000, 0.62, 1); }
 
@@ -305,10 +322,11 @@ export class Sim {
     this.sum.act = Math.max(this.sum.act, n);
     h.quota = this.quota();
     h.actScore = 0;
-    this.bossType = bossFor(n);
+    this.bossType = this.errand ? null : bossFor(n);
+    const world = this.cfg.place && PLACES[this.cfg.place];
     h.boss = this.bossType && { bertha: 'Big Bertha', twins: 'The Flying Twins', critic: 'The Critic' }[this.bossType];
-    h.actName = n <= 9 ? ACT_NAMES[n - 1] : h.boss ?? `Encore ${n - FINAL_ACT}`;
-    h.timeLeft = this.bossType ? 60 : this.cfg.tutorial && n === 1 ? 70 : 36 + Math.min(8, n);
+    h.actName = n <= this.finale ? (world ? world.nights : ACT_NAMES)[n - 1] : h.boss ?? `Encore ${n - this.finale}`;
+    h.timeLeft = world ? world.time : this.bossType ? 60 : this.cfg.tutorial && n === 1 ? 70 : 36 + Math.min(8, n);
     h.timeLeft += this.partyHeld('pocketWatch');
     h.overtime = false;
     h.event = null;
@@ -326,14 +344,16 @@ export class Sim {
     // each act favours a couple of species, so matching hands are always a live option
     const pool = this.speciesPool();
     this.favs = [pool[Math.floor(this.rs() * pool.length)], pool[Math.floor(this.rs() * pool.length)]];
+    this.errand?.begin(n);
     if (this.bossType) this.spawnBoss();
     for (let i = 0; i < (this.bossType ? 2 : 3); i++) this.spawnGroup(true);
     this.host.emit({
       type: 'actStart', act: n, name: h.actName, boss: h.boss,
-      bossLine: this.bossType && { bertha: 'Only rings around her count', twins: TWINS_NEED, critic: 'Only rings around them count' }[this.bossType],
+      bossLine: world ? world.goal(h.quota) : this.bossType && { bertha: 'Only rings around her count', twins: TWINS_NEED, critic: 'Only rings around them count' }[this.bossType],
     });
     this.host.sfx(this.bossType ? 'bossIn' : 'actStart');
-    if (this.cfg.tutorial && n === 1) this.setCoach(0);
+    if (world && n === 1) this.host.emit({ type: 'coach', text: world.coach });
+    else if (this.cfg.tutorial && n === 1) this.setCoach(0);
   }
 
   private setCoach(i: number) {
@@ -349,11 +369,11 @@ export class Sim {
     this.host.emit({ type: 'coach', text: lines[i] ?? null });
   }
 
-  private finishAct() {
+  finishAct() {
     const h = this.hud;
     this.state = 'clearing'; this.stateT = 0;
     if (h.overtime) this.sum.maxOvertime = Math.max(this.sum.maxOvertime, this.overT);
-    const bonus = h.overtime ? 0 : Math.round((h.timeLeft * h.quota) / 100);
+    const bonus = h.overtime ? 0 : Math.round(this.errand ? h.timeLeft * 10 * h.act : (h.timeLeft * h.quota) / 100);
     if (bonus) { h.score += bonus; this.host.text(this.p.x, this.p.y - 130, `Early finish +${bonus.toLocaleString()}`, true); }
     h.tickets += Math.round((3 + h.act + (this.bossType ? 6 : 0)) * (1 + 0.25 * this.cfg.billing) * (1 + this.partyHeld('luckyPenny') / 100));
     if (this.bossType) {
@@ -362,8 +382,12 @@ export class Sim {
       for (const id of ids) this.sum.caught[id] = (this.sum.caught[id] ?? 0) + 1;
       this.host.bossDown(this.boss);
       this.host.sfx('bossDown');
-      this.each(() => { const o = this.hud; if (!this.p.dead) this.p.hats++; o.hats = this.p.hats; o.maxHats = Math.max(o.maxHats, o.hats); });
+      this.addHat();
       this.host.emit({ type: 'toast', text: 'Boss beaten. Have a hat.' });
+    }
+    else if (this.errand && h.act % 2 === 0) {
+      this.addHat();
+      this.host.emit({ type: 'toast', text: 'Halfway decent work. Have a hat.' });
     }
     this.beasts = this.beasts.filter((b) => !this.boss.includes(b));
     this.host.clear(this.beasts);
@@ -372,15 +396,19 @@ export class Sim {
     this.each(() => { if (this.p.dead) this.revive(); });
     this.excite = 1;
     this.setCoach(9);
+    if (this.errand) this.errand.end();
     this.host.sfx('actClear'); this.host.sfx('cheer');
     this.host.emit({ type: 'actClear', act: h.act, overtime: h.overtime });
   }
+
+  /** One more hat for everyone still riding. */
+  private addHat() { this.each(() => { const o = this.hud; if (!this.p.dead) this.p.hats++; o.hats = this.p.hats; o.maxHats = Math.max(o.maxHats, o.hats); }); }
 
   rollDraft() {
     const boss = this.hud.act % 3 === 0;
     const luck = this.hud.act;
     const opts: PropId[] = [];
-    const pool = this.me.who.pool.filter((id) => this.has(id) < PROPS[id].max);
+    const pool = this.pool;
     const w = { common: 66, rare: 24 + luck * 1.5, legendary: 3 + luck * 0.7 };
     for (let i = 0; i < 3 && pool.length; i++) {
       const minRare = boss && i === 0;
@@ -435,26 +463,26 @@ export class Sim {
     s.score = Math.round(this.hud.score); s.time = this.time; s.won = this.won;
     s.tickets = this.hud.tickets; s.props = [...this.hud.props];
     if (this.riders.length > 1) s.party = this.riders.length;
-    if (this.won && !s.cause) s.cause = 'Took a bow, and meant it.';
+    if (this.won && !s.cause) s.cause = this.cfg.place ? PLACES[this.cfg.place].bow : 'Took a bow, and meant it.';
     return s;
   }
 
   // ───────────────────────── spawning ─────────────────────────
-  private speciesPool(): Species[] {
-    const a = this.hud.act;
+  speciesPool(): Species[] {
+    const a = this.level;
     if (this.party('openAuditions')) return SPECIES;
     return a <= 1 ? ['honk', 'seal', 'rabbit'] : a === 2 ? ['honk', 'seal', 'rabbit', 'mime'] : SPECIES;
   }
-  private make(kind: CritterKind, x: number, y: number): Beast {
+  make(kind: CritterKind, x: number, y: number): Beast {
     const size = this.mut('giants') ? 1.35 : this.mut('tiny') ? 0.75 : 1;
-    const base = { bertha: 74, twinA: 46, twinB: 46, critic: 66, goose: 27, partyLion: 30, bear: 31, rabbit: 23, snip: 24, bomb: 24 } as Partial<Record<CritterKind, number>>;
+    const base = { bertha: 74, twinA: 46, twinB: 46, critic: 66, goose: 27, partyLion: 30, wisp: 22, bear: 31, rabbit: 23, snip: 24, bomb: 24 } as Partial<Record<CritterKind, number>>;
     return {
       id: this.nextId++, kind, x, y, vx: 0, vy: 0, r: (base[kind] ?? 26) * (CRITTERS[kind] && SPECIES.includes(kind as Species) ? size : 1),
       t: 0, seed: Math.random(), state: 'enter', stateT: 0, flash: 0, squash: 0, scale: 0, face: this.rs() * TAU, march: null, near: 0,
       hold: 1 + this.rs() * 2, marked: false, rattled: false,
     };
   }
-  private spot(minD = 210): Pt {
+  spot(minD = 210): Pt {
     let best: Pt = { x: 0, y: 0 }, bd = -1;
     for (let i = 0; i < 12; i++) {
       const a = this.rs() * TAU, r = Math.sqrt(this.rs()) * 0.86;
@@ -473,7 +501,7 @@ export class Sim {
     const mixed = this.party('openAuditions') > 0, used: Species[] = [];
     const n = mixed ? 4 : first ? 3 : 1 + Math.floor(this.rs() * 3);
     const c = this.spot(first ? 230 : 210);
-    const s = pickWeighted(this.rs, items);
+    const s = this.errand?.wanted() ?? pickWeighted(this.rs, items);
     for (let i = 0; i < n; i++) {
       let kind: Species | 'wild' = this.rs() < 0.07 * this.party('wildCard') + (this.mut('wilds') ? 0.3 : 0) ? 'wild' : i && this.rs() < 0.25 ? pickWeighted(this.rs, items) : s;
       if (mixed && kind !== 'wild') { kind = pickWeighted(this.rs, items.filter(([k]) => !used.includes(k))); used.push(kind); }
@@ -481,7 +509,7 @@ export class Sim {
       this.beasts.push(this.make(kind, q.x, q.y));
     }
   }
-  private inside(x: number, y: number, m: number): Pt {
+  inside(x: number, y: number, m: number): Pt {
     const k = Math.hypot(x / (this.rx - m), y / (this.ry - m));
     return k > 1 ? { x: x / k, y: y / k } : { x, y };
   }
@@ -502,9 +530,9 @@ export class Sim {
     this.host.emit({ type: 'toast', text: 'That lion was not on the bill.' });
   }
   private updateSpawns(dt: number) {
-    const a = this.hud.act, crowd = 1 + 0.35 * (this.crew.length - 1);
+    const a = this.level, crowd = 1 + 0.35 * (this.crew.length - 1);
     if (this.actT >= this.lionAt) this.crash();
-    const cap = Math.round((this.bossType ? 8 + a * 0.5 : Math.min(26, 9 + a * 1.5)) * this.areaScale * crowd * (this.mut('tiny') ? 1.5 : 1));
+    const cap = Math.round((this.bossType ? 8 + a * 0.5 : Math.min(26, 9 + a * 1.5)) * this.areaScale * crowd * (this.mut('tiny') ? 1.5 : 1) * (this.errand?.crowd ?? 1));
     const alive = this.beasts.reduce((n, b) => n + (this.boss.includes(b) || b.march || b.dance !== undefined ? 0 : 1), 0);
     this.spawnT -= dt * (this.hud.overtime ? 1.4 : 1);
     if (this.spawnT > 0) return;
@@ -571,7 +599,8 @@ export class Sim {
       if (this.eventAt <= 0 && !(this.cfg.tutorial && h.act === 1 && this.actRings < 2)) {
         let list: EventId[] = this.bossType ? ['balloons', 'goose', 'banana', 'turntable', 'fireworks']
           : ['stampede', 'stampede', 'dance', 'spotlight', 'fireworks', 'goose', 'balloons', 'banana', 'turntable', 'cannons', 'lightsOut', 'tomatoes'];
-        if (h.act === 1) list = ['stampede', 'balloons', 'goose', 'dance'];
+        if (this.cfg.place) list = PLACES[this.cfg.place].events;
+        if (h.act === 1) list = ['stampede', 'balloons', 'goose', ...(list.includes('dance') ? ['dance' as const] : [])];
         list = list.filter((e) => e !== this.lastEvent && !((e === 'lightsOut' || e === 'spotlight') && this.mut('dark')) && !(e === 'turntable' && this.mut('spinning')));
         this.startEvent(list[Math.floor(this.rs() * list.length)]);
       }
@@ -714,6 +743,16 @@ export class Sim {
     for (const b of this.boss) got.delete(b);
     const list = [...got];
     const n = list.length;
+    const done = tag === 'dashhit' ? 0 : this.errand?.ring(poly, list, info.cx, info.cy) ?? 0;
+    if (!n && done) {
+      // work, not an empty stage
+      this.sum.loops++; this.empties = 0;
+      if (h.combo) h.comboT = 1;
+      this.excite = Math.min(1, this.excite + 0.3);
+      this.host.sfx('loop', 0.5);
+      this.host.ring(poly, info.cx, info.cy, { hand: 'solo', name: '', chips: done, mult: 1, total: done, count: 0, roundness: info.round, perfect: false, combo: h.combo, hitBoss: false, added: [] }, [], tag);
+      return;
+    }
     if (!n && !hitBoss) {
       if (tag !== 'ring') return;
       this.sum.loops++;
@@ -794,7 +833,7 @@ export class Sim {
     const res: HandResult = { hand, name: HANDS[hand].name, chips, mult, total, count: n, roundness: info.round, perfect, combo: h.combo, hitBoss, added };
 
     h.score += total;
-    if (!this.boss.length || hitBoss) h.actScore += total;
+    if (!this.errand && (!this.boss.length || hitBoss)) h.actScore += total;
     const s = this.sum;
     s.loops++; s.hands[hand] = (s.hands[hand] ?? 0) + 1;
     if (perfect) s.perfects++;
@@ -842,12 +881,12 @@ export class Sim {
     }
     if (this.coach === 1 || this.coach === 0) this.setCoach(2);
     if (this.coach === 2 && HANDS[hand].mult >= 2) this.setCoach(3);
-    if (h.actScore >= h.quota && this.state === 'act') this.finishAct();
+    if (!this.errand && h.actScore >= h.quota && this.state === 'act') this.finishAct();
   }
   /** `as` = the species it is scored as, when Typecast has given it another part. */
   private chipsFor(b: Beast, as: CritterKind = b.kind) {
     const prop = SPECIES_PROP[as];
-    const base = b.kind === 'goose' ? 100 : b.kind === 'partyLion' ? 150 : b.kind === 'snip' || b.kind === 'bomb' ? 20 : 10;
+    const base = b.kind === 'goose' ? 100 : b.kind === 'partyLion' ? 150 : b.kind === 'wisp' ? 40 : b.kind === 'snip' || b.kind === 'bomb' ? 20 : 10;
     return (base + 5 * this.has('bigTips') + (prop ? 20 * this.has(prop) : 0) + (isSpecies(as) ? this.me.fame[as] ?? 0 : 0)) * (b.rattled ? 3 : 1);
   }
   /** Say which chips came from which prop. Has to add up to what chipsFor() pays. */
@@ -912,6 +951,7 @@ export class Sim {
       this.host.sfx('unlock');
     }
     this.hud.hats = p.hats;
+    this.errand?.dropped(this.me.seat);
     p.invuln = 1.9 + this.held('smellingSalts'); p.squash = 0.4;
     const a = Math.atan2(p.y - y, p.x - x);
     this.turnBy(clamp(wrap(a - p.angle), -1.2, 1.2));
@@ -947,7 +987,7 @@ export class Sim {
     if (this.state === 'dead') { this.moveBeasts(dt * 0.3); this.updateShots(dt); return; }
     this.time += dt;
     for (const { p } of this.riders) p.invuln = Math.max(0, p.invuln - dt);
-    const targetDark = h.event === 'lightsOut' || this.mut('dark') || (this.bossType === 'critic' && this.state === 'act' && h.actScore > h.quota * 0.5) ? 1 : 0;
+    const targetDark = h.event === 'lightsOut' || this.mut('dark') || this.cfg.place === 'garden' || (this.bossType === 'critic' && this.state === 'act' && h.actScore > h.quota * 0.5) ? 1 : 0;
     this.dark += (targetDark - this.dark) * Math.min(1, dt * 4);
 
     this.each(() => { if (!this.p.dead) this.movePlayer(dt); });
@@ -973,8 +1013,10 @@ export class Sim {
       });
       this.updateSpawns(dt);
       this.updateEvents(dt);
+      this.errand?.update(dt);
+      if (this.state !== 'act') return; // the job is done
       if (this.boss.length) this.as(this.nearest(this.boss[0].x, this.boss[0].y), () => this.updateBoss(dt));
-      if (this.hud.act === 1 && this.actRings === 0 && this.empties === 0 && this.actT > 30 && !this.sum.secrets.includes('pacifist')) {
+      if (!this.errand && this.hud.act === 1 && this.actRings === 0 && this.empties === 0 && this.actT > 30 && !this.sum.secrets.includes('pacifist')) {
         this.sum.secrets.push('pacifist'); h.tickets += 10;
         this.host.emit({ type: 'toast', text: 'Thirty seconds of nothing. The crowd is moved.' }); this.host.sfx('unlock');
       }
@@ -1016,7 +1058,9 @@ export class Sim {
   }
   private roll(dt: number) {
     const p = this.p, sp = this.speed * (p.dashT > 0 ? 2.5 : 1) * (this.slip > 0 ? 1.15 : 1);
-    p.vx = Math.cos(p.angle) * sp; p.vy = Math.sin(p.angle) * sp;
+    // on ice the wheel points one way for a moment while you go another
+    const grip = this.cfg.place === 'lake' ? Math.min(1, dt * (p.dashT > 0 ? 16 : ICE_GRIP)) : 1;
+    p.vx += (Math.cos(p.angle) * sp - p.vx) * grip; p.vy += (Math.sin(p.angle) * sp - p.vy) * grip;
     p.x += p.vx * dt; p.y += p.vy * dt;
     p.wheel += (sp * dt) / 14;
   }
@@ -1039,6 +1083,8 @@ export class Sim {
     p.x /= k; p.y /= k;
     // glance off the curb: bend the heading along the wall
     const nx = p.x / (rx * rx), ny = p.y / (ry * ry), nl = Math.hypot(nx, ny);
+    const push = (p.vx * nx + p.vy * ny) / nl;
+    if (push > 0) { p.vx -= (push * nx) / nl; p.vy -= (push * ny) / nl; }
     const dot = (Math.cos(p.angle) * nx + Math.sin(p.angle) * ny) / nl;
     if (dot > 0) {
       const tx = Math.cos(p.angle) - (dot * nx) / nl, ty = Math.sin(p.angle) - (dot * ny) / nl;
@@ -1203,6 +1249,13 @@ export class Sim {
           if (b.t > 12) { gone.push(b); this.host.puff(b.x, b.y); this.host.sfx('goose'); this.host.text(b.x, b.y - 40, 'It left.'); }
           break;
         }
+        case 'wisp': {
+          const to = this.errand?.prey(b);
+          const a = to ? Math.atan2(to.y - b.y, to.x - b.x) + Math.sin(b.t * 2.3 + b.seed * 6) * 0.5 : b.face + Math.sin(b.t * 0.9) * 1.2;
+          const v = (to && dist(to.x, to.y, b.x, b.y) < 26 ? 0 : 72) * sp;
+          ax = Math.cos(a) * v; ay = Math.sin(a) * v;
+          break;
+        }
         case 'partyLion':
           if (b.state === 'tell') { if (b.stateT > 0.7) { b.state = 'charge'; b.stateT = 0; b.vx = Math.cos(b.face) * 460 * sp; b.vy = Math.sin(b.face) * 460 * sp; } }
           else if (b.state === 'charge') { grip = 0; if (b.stateT > POUNCE) { b.state = 'roam'; b.stateT = 0; b.squash = 0.4; b.hold = 2.2 + this.rs() * 1.5; } }
@@ -1365,7 +1418,7 @@ export class Sim {
       this.host.splat(s.x, s.y, s.type);
       this.host.sfx(s.type === 'cannon' ? 'boom' : s.type === 'rocket' ? 'firework' : 'splat', 0.5);
       if (s.type !== 'rocket') this.each(() => {
-        if (dist(s.x, s.y, this.p.x, this.p.y) < s.r + 4) this.hurt({ cannon: 'Tried to catch a cannonball.', tomato: 'Reviewed by tomato.', ink: 'Got a scathing write-up.', rocket: '' }[s.type], s.x, s.y);
+        if (dist(s.x, s.y, this.p.x, this.p.y) < s.r + 4) this.hurt({ cannon: 'Tried to catch a cannonball.', tomato: LATE[this.cfg.place ?? 'top'], ink: 'Got a scathing write-up.', rocket: '' }[s.type], s.x, s.y);
       });
       if (s.type === 'cannon' || s.type === 'rocket') for (const b of this.beasts) if (!this.boss.includes(b) && dist(b.x, b.y, s.x, s.y) < s.r) { b.state = 'stun'; b.stateT = s.type === 'rocket' ? -0.9 : 0; b.squash = 0.6; b.march = null; b.dance = undefined; }
     }
@@ -1422,10 +1475,10 @@ export class Sim {
       if (d.target && dist(d.x, d.y, d.target.x, d.target.y) < d.target.r) {
         const b = d.target; this.darts.splice(this.darts.indexOf(d), 1);
         const v = this.as(d.by, () => Math.round(this.chipsFor(b) * 3 * (1 + 0.1 * Math.min(20, Math.max(0, this.hud.combo - 1)))));
-        this.hud.score += v; if (!this.boss.length) this.hud.actScore += v;
+        this.hud.score += v; if (!this.boss.length && !this.errand) this.hud.actScore += v;
         this.host.text(b.x, b.y - 30, `+${v}`); this.host.sfx('catch', 2);
         this.remove([b], b.x, b.y);
-        if (this.state === 'act' && this.hud.actScore >= this.hud.quota) { this.finishAct(); return; }
+        if (!this.errand && this.state === 'act' && this.hud.actScore >= this.hud.quota) { this.finishAct(); return; }
       } else if (d.t > 2.2) { if (d.target) d.target.marked = false; this.darts.splice(this.darts.indexOf(d), 1); }
     }
   }
@@ -1465,7 +1518,7 @@ export class Sim {
   private blame(k: CritterKind): string {
     return {
       honk: 'Accepted the hug.', seal: 'Rear-ended by a seal.', rabbit: 'Lost a fight with a rabbit.', mime: 'Walked into something. Nobody knows what.',
-      bear: 'Ignored the pawing. Bears do that for a reason.', wild: 'Joked to death.', snip: 'Pinched.', bomb: 'Picked up the bomb.', goose: '', partyLion: 'Flattened by a pink lion. The papers will never print it.',
+      bear: 'Ignored the pawing. Bears do that for a reason.', wild: 'Joked to death.', snip: 'Pinched.', bomb: 'Picked up the bomb.', goose: '', wisp: 'Walked through a ghost. It walked back.', partyLion: 'Flattened by a pink lion. The papers will never print it.',
       bertha: 'Eleven tons. One of you moved.', twinA: 'Caught in a family argument.', twinB: 'Caught in a family argument.', critic: 'Panned.',
     }[k];
   }

@@ -199,6 +199,11 @@ function build(o: ArenaOpts, scale: number): Bake {
 }
 /** forget the cached stage (used after the browser loses its graphics context) */
 export function resetArena() { if (bake) dispose(bake); bake = null; }
+/** A postcard of the tent for the menu. Leaves the cached stage alone. */
+export function drawBigTop(ctx: C, w: number, h: number): void {
+  const was = bake; bake = null;
+  try { const H = 660, b = build({ rx: 330, ry: 196, time: 0, excite: 0, spin: 0, viewW: H * w / h, viewH: H }, 1); ctx.drawImage(b.comp, 0, 0, w, h); dispose(b); } finally { bake = was; }
+}
 /** Rebuilds only on real changes: small camera zooms and shakes reuse the bake. */
 function getBake(c: C, o: ArenaOpts): Bake {
   const m = c.getTransform(), s = clamp(hypot(m.a, m.b), .2, 3), b = bake;

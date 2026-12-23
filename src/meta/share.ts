@@ -1,5 +1,5 @@
 import type { RunSummary } from '../types';
-import { HANDS } from '../content';
+import { HANDS, PLACES } from '../content';
 import { dateKey } from './daily';
 
 /** Always the public address, so a score shared from a local copy still leads somewhere. */
@@ -20,8 +20,8 @@ export function shareText(r: RunSummary): string {
   const day = r.daily ? parseDay(r.daily) : null;
   const hand = r.bestHand && HANDS[r.bestHand.hand];
   return [
-    day ? `Ringleader daily show, ${longDate(day)}` : 'Ringleader',
-    `${num(r.score)} points${r.party ? ` with ${r.party} riders` : ''}, reached act ${r.act}`,
+    day ? `Ringleader daily show, ${longDate(day)}` : r.place ? `Ringleader: ${PLACES[r.place].name}` : 'Ringleader',
+    `${num(r.score)} points${r.party ? ` with ${r.party} riders` : ''}, reached ${r.place ? 'night' : 'act'} ${r.act}`,
     // Secret hands stay secret until you make one.
     ...(r.bestHand && hand ? [`Best hand: ${hand.secret ? '? ? ?' : hand.name}, ${num(r.bestHand.total)}`] : []),
     day ? `${HOME}?${PARAM}=${r.daily}` : HOME,

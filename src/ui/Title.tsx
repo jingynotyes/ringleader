@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { BILLINGS, CHARACTERS, CRATE_PRICE } from '../content';
+import { BILLINGS, CHARACTERS, CRATE_PRICE, PLACE_IDS } from '../content';
 import { crateEmpty } from '../meta/crate';
 import { bestScore, knock, type Save } from '../meta/save';
 import type { RunSave } from '../types';
@@ -8,7 +8,7 @@ import { audio } from '../audio/audio';
 import { useWorld } from '../net/party';
 import { Btn, Emblem, Lockup, Ticket, fmt } from './bits';
 
-export type PanelId = 'daily' | 'worlds' | 'dressing' | 'inventory' | 'collection' | 'stats' | 'how' | 'settings';
+export type PanelId = 'daily' | 'places' | 'worlds' | 'dressing' | 'inventory' | 'collection' | 'stats' | 'how' | 'settings';
 const KNOCKS: Record<number, string> = { 3: 'We are closed.', 6: 'Still closed.', 9: 'Please stop.', 11: 'I will count to thirteen.' };
 
 export function Title({ save, hidden, onPlay, kept, onContinue, open }: { save: Save; hidden: boolean; onPlay: () => void; kept: RunSave | null; onContinue: () => void; open: (p: PanelId) => void }) {
@@ -36,7 +36,7 @@ export function Title({ save, hidden, onPlay, kept, onContinue, open }: { save: 
       <div className="title-foot">
         <div className="title-go">
           <Btn className="play" onClick={onPlay}><span>Play</span></Btn>
-          {kept && <Btn className="slab alt small carry" onClick={onContinue}>Continue act {kept.stage === 'draft' ? kept.act + 1 : kept.act}</Btn>}
+          {kept && <Btn className="slab alt small carry" onClick={onContinue}>Continue {kept.cfg.place ? 'night' : 'act'} {kept.stage === 'draft' ? kept.act + 1 : kept.act}</Btn>}
           <p className="title-as">
             {CHARACTERS[save.char].name}, {BILLINGS[save.billing].name.toLowerCase()} show
             <br />{best > 0 ? <>Best score <b>{fmt(best)}</b></> : 'No experience necessary'}
@@ -44,6 +44,7 @@ export function Title({ save, hidden, onPlay, kept, onContinue, open }: { save: 
         </div>
         <nav className="title-nav" aria-label="Menu">
           <Btn className="line" onClick={() => open('daily')}>Daily show{!today && <em>{CHARACTERS[dailyFor().char].name}</em>}</Btn>
+          <Btn className="line" onClick={() => open('places')}>Worlds{!PLACE_IDS.some((p) => save.places[p]) && <em>New</em>}</Btn>
           <Btn className="line" onClick={() => open('worlds')}>Play with friends{world.status === 'lobby' && <em>{world.code}, {world.members.length} here</em>}</Btn>
           <Btn className="line" onClick={() => open('dressing')}>Dressing room{save.tickets > 0 && <Ticket n={save.tickets} />}</Btn>
           <Btn className="line" onClick={() => open('inventory')}>Held items{save.tickets >= CRATE_PRICE && !crateEmpty(save) && <em>Crate ready</em>}</Btn>
