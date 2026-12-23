@@ -66,7 +66,7 @@ function Lobby({ save, onStart }: { save: Save; onStart: () => void }) {
       <ul className="crew" aria-label="Riders here">
         {Array.from({ length: MAX_RIDERS }, (_, i) => {
           const m = w.members[i];
-          return m ? <li key={i}><Portrait kind={m.char} size={104} live /><b>{m.you ? 'You' : i ? 'Friend' : 'Your host'}</b><span>{CHARACTERS[m.char].name}</span>
+          return m ? <li key={i}><Portrait kind={m.char} look={m.look} size={104} live /><b>{m.you ? 'You' : i ? 'Friend' : 'Your host'}</b><span>{CHARACTERS[m.char].name}</span>
             <i style={{ background: `repeating-linear-gradient(115deg, ${RIBBONS[m.ribbon].colors.map((c, k) => `${c} ${k * 12}px ${(k + 1) * 12}px`).join(',')})` }} /></li>
             : <li key={i} className="empty"><span>Free seat</span></li>;
         })}

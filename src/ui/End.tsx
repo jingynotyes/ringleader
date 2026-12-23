@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { CritterKind, RunSummary } from '../types';
-import { BILLINGS, CHARACTERS, CRITTERS, HANDS, PROPS, RIBBONS } from '../content';
+import { BILLINGS, CHARACTERS, CRITTERS, HANDS, LOOKS, PROPS, RIBBONS } from '../content';
 import { nextGoal, type RunResult } from '../meta/save';
 import { shareText } from '../meta/share';
 import { audio } from '../audio/audio';
+import { LookIcon } from './Dressing';
 import { Btn, CountUp, Meter, Portrait, PropIcon, Rule, Ticket, fmt } from './bits';
 
 const selectOnMount = (el: HTMLTextAreaElement | null) => { el?.focus(); el?.select(); };
@@ -40,7 +41,7 @@ export function EndScreen({ summary: r, result, hidden, company, onReplay, onMen
   const shareBtn = useRef<HTMLButtonElement>(null);
   const { text, say, manual, share, close } = useShare(r);
   const { newRecords, newFeats, newUnlocks: u, ticketsEarned, save } = result;
-  const unlocks = u.props.length + u.chars.length + u.ribbons.length + (u.billing !== null ? 1 : 0);
+  const unlocks = u.props.length + u.chars.length + u.ribbons.length + u.looks.length + (u.billing !== null ? 1 : 0);
   useEffect(() => {
     ref.current?.focus({ preventScroll: true });
     if (!unlocks && !newFeats.length) return;
@@ -71,6 +72,7 @@ export function EndScreen({ summary: r, result, hidden, company, onReplay, onMen
               {u.chars.map((c, i) => <li key={c} className="reveal" style={{ '--i': i } as CSSProperties}><Portrait kind={c} size={72} live /><p><b>{CHARACTERS[c].name}</b>New ringleader. Works for free, somehow.</p></li>)}
               {u.props.map((p, i) => <li key={p} className="reveal" style={{ '--i': i + 1 } as CSSProperties}><PropIcon id={p} size={60} /><p><b>{PROPS[p].name}</b>{PROPS[p].desc}</p></li>)}
               {u.ribbons.map((x) => <li key={x} className="reveal"><span className="swatch" style={{ background: `repeating-linear-gradient(115deg, ${RIBBONS[x].colors.map((c, i) => `${c} ${i * 12}px ${(i + 1) * 12}px`).join(',')})` }} /><p><b>{RIBBONS[x].name}</b>New ribbon in the dressing room.</p></li>)}
+              {u.looks.map(({ slot, id }) => <li key={slot + id} className="reveal"><LookIcon slot={slot} id={id} char={r.char} size={60} /><p><b>{LOOKS[slot][id].name}</b>New {slot} in the dressing room.</p></li>)}
               {u.billing !== null && <li className="reveal"><span className="swatch bill-swatch">{u.billing + 1}</span><p><b>{BILLINGS[u.billing].name}</b>New billing. {BILLINGS[u.billing].desc}</p></li>}
             </ul>
           </section>}

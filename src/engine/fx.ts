@@ -1,11 +1,11 @@
 import { PAL } from '../content';
 import { drawCritter, drawHat, drawRibbon, drawTicket } from '../art';
-import type { HandResult } from '../types';
+import type { HandResult, HatId } from '../types';
 import type { Beast } from './sim';
 import { clamp, polyInfo, TAU, type Pt } from './math';
 
 type Kind = 'conf' | 'puff' | 'star' | 'streak' | 'hat' | 'ticket';
-interface Part { k: Kind; x: number; y: number; vx: number; vy: number; rot: number; vr: number; t: number; life: number; s: number; c: string; g: number }
+interface Part { k: Kind; x: number; y: number; vx: number; vy: number; rot: number; vr: number; t: number; life: number; s: number; c: string; g: number; hat?: HatId }
 interface Label { x: number; y: number; s: string; t: number; life: number; size: number; c: string }
 interface Shock { x: number; y: number; r: number; t: number; life: number; c: string; w: number }
 interface Cinch { pts: Pt[]; cx: number; cy: number; t: number; life: number; spin: number; colors: string[]; big: number; perfect: boolean }
@@ -28,6 +28,10 @@ export class Fx {
     if (this.parts.length >= MAX) this.parts.shift();
     const v = sp * (0.35 + Math.random() * 0.65);
     this.parts.push({ k, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 14, t: 0, life: life * (0.7 + Math.random() * 0.6), s, c, g });
+  }
+  lostHat(x: number, y: number, hat?: HatId) {
+    this.add('hat', x, y, 460, 1.7, 1, '', 900, -Math.PI / 2 + (Math.random() - 0.5) * 1.4);
+    this.parts[this.parts.length - 1].hat = hat;
   }
   confetti(x: number, y: number, n: number, sp = 420) { for (let i = 0; i < this.n(n); i++) this.add('conf', x, y, sp, 1.1, 7 + Math.random() * 6, CONF[i % 6], 240); }
   puffs(x: number, y: number, n: number, c: string = PAL.cream, sp = 150) { for (let i = 0; i < this.n(n); i++) this.add('puff', x, y, sp, 0.5, 9 + Math.random() * 9, c); }
@@ -112,7 +116,7 @@ export class Fx {
     ctx.globalAlpha = 1;
     for (const p of this.parts) {
       const k = p.t / p.life;
-      if (p.k === 'hat') { drawHat(ctx, p.x, p.y, p.rot, 1); continue; }
+      if (p.k === 'hat') { drawHat(ctx, p.x, p.y, p.rot, 1, p.hat); continue; }
       if (p.k === 'ticket') { ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; drawTicket(ctx, p.x, p.y, p.rot, 1); ctx.globalAlpha = 1; continue; }
       ctx.fillStyle = p.c;
       ctx.save(); ctx.translate(p.x, p.y);

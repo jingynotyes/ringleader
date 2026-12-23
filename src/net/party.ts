@@ -3,9 +3,9 @@
 import { useSyncExternalStore } from 'react';
 import type { DataConnection, Peer } from 'peerjs';
 import { RIBBON_IDS } from '../content';
-import type { EngineApi, PartyMember, RibbonId, RunConfig } from '../types';
+import type { EngineApi, Look, PartyMember, RibbonId, RunConfig } from '../types';
 import { isChar, isProp, isRibbon, type GuestMsg, type HostMsg } from '../engine/wire';
-import { getSave, unlockedProps } from '../meta/save';
+import { getSave, parseLook, unlockedProps } from '../meta/save';
 
 /** Raise this whenever the messages change, so that two versions of the game never try to play together. */
 const VERSION = 1;
@@ -14,7 +14,7 @@ const PREFIX = 'ringleader-world-';
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so no words
 const SILENCE = 12_000, KNOCK_FOR = 30_000;
 
-export interface Member { char: PartyMember['char']; ribbon: RibbonId; you: boolean; /** already in the show that is on */ riding: boolean }
+export interface Member { char: PartyMember['char']; ribbon: RibbonId; look?: Look; you: boolean; /** already in the show that is on */ riding: boolean }
 export interface World {
   status: 'none' | 'opening' | 'joining' | 'lobby';
   code: string;
@@ -36,14 +36,14 @@ interface Friend { conn: DataConnection; fast: RTCDataChannel | null; heard: num
 const NONE: World = { status: 'none', code: '', host: false, members: [], showing: false, note: '' };
 export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
 const newCode = () => [...crypto.getRandomValues(new Uint32Array(5))].map((n) => LETTERS[n % LETTERS.length]).join('');
-const myself = (): PartyMember => { const s = getSave(); return { char: s.char, ribbon: s.ribbon, pool: unlockedProps(s) }; };
+const myself = (): PartyMember => { const s = getSave(); return { char: s.char, ribbon: s.ribbon, look: s.look, pool: unlockedProps(s) }; };
 
 /** Null for anything that is not a rider this version knows. */
 export function readMember(v: unknown): PartyMember | null {
   const m = v as Partial<PartyMember> | null;
   if (!m || !isChar(m.char) || !isRibbon(m.ribbon) || !Array.isArray(m.pool)) return null;
   const pool = [...new Set(m.pool)].filter(isProp);
-  return pool.length ? { char: m.char!, ribbon: m.ribbon!, pool } : null;
+  return pool.length ? { char: m.char!, ribbon: m.ribbon!, look: parseLook(m.look), pool } : null;
 }
 /** Two riders with the same ribbon could not tell whose is whose, so the later one borrows another. */
 export function sortRibbons(list: PartyMember[]): PartyMember[] {
@@ -230,7 +230,7 @@ export class Party {
   private tell() {
     if (!this.world.host) return;
     const guests = this.friends.filter((f) => f.me), showing = this.world.showing;
-    const crew = sortRibbons([myself(), ...guests.map((f) => f.me!)]).map((m, i): Member => ({ char: m.char, ribbon: m.ribbon, you: false, riding: showing && (!i || guests[i - 1].seat > 0) }));
+    const crew = sortRibbons([myself(), ...guests.map((f) => f.me!)]).map((m, i): Member => ({ char: m.char, ribbon: m.ribbon, look: m.look, you: false, riding: showing && (!i || guests[i - 1].seat > 0) }));
     const from = (seat: number) => crew.map((m, i) => ({ ...m, you: i === seat }));
     guests.forEach((f, i) => this.whisper(f, { p: 'lobby', members: from(i + 1), showing }));
     this.set({ members: from(0) });

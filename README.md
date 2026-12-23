@@ -40,7 +40,7 @@ A crew's score earns everyone the tickets, but does not count as a personal reco
 - `src/engine/bot.ts`: plays the show behind the menu, the balance test and the stress test (`stress.ts`).
 - `src/engine/wire.ts`: what the host and guests of a world send each other, and the guest's copy of the show.
 - `src/net/party.ts`: opening, joining and leaving worlds.
-- `src/art/`: every critter, character, icon and the big top, drawn in canvas code.
+- `src/art/`: every critter, character, icon and the big top, drawn in canvas code. `looks.ts` has the hats, coats and wheels sold in the dressing room.
 - `src/audio/`: synthesised sound effects and generative circus music.
 - `src/meta/`: save data, feats, unlocks, daily show, score sharing.
 - `src/ui/`: React menus, HUD and end screens.

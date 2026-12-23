@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react';
 import type { CharacterId, CritterKind, HandId, PropId, RibbonId, RunSave, RunSummary, Settings } from '../types';
 import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, FAME_CAP, HANDS, PARADE_CAP, MUTATORS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS, SPECIES } from '../content';
 import { FEATS, FEAT_BY_ID, type Feat, type Lifetime } from './feats';
+import type { Look, LookSlot } from '../types';
+import { LOOKS, LOOK_SLOTS, PLAIN } from '../content';
 
 const KEY = 'ringleader.save';
 const VERSION = 1;
@@ -14,6 +16,9 @@ export interface Save {
   chars: CharacterId[]; ribbons: RibbonId[];
   char: CharacterId; ribbon: RibbonId; billing: number;
   maxBilling: number;
+  /** Cosmetics paid for with tickets. Ones that come with a feat are not listed: having the feat is having the item. */
+  wardrobe: Record<LookSlot, string[]>;
+  look: Look;
   life: Lifetime;
   best: { score: number[]; act: number; combo: number; biggest: number; hand: { hand: HandId; total: number } | null };
   /** key present = discovered. Props count how often they were picked, so 0 means seen but snubbed. */
@@ -37,6 +42,7 @@ export function freshSave(): Save {
   const calm = prefersReduced();
   return {
     v: VERSION, tickets: 0, chars: ['barnaby'], ribbons: ['classic'], char: 'barnaby', ribbon: 'classic', billing: 0, maxBilling: 0,
+    wardrobe: { hat: [], coat: [], wheel: [] }, look: { ...PLAIN },
     life: { runs: 0, wins: 0, time: 0, loops: 0, perfects: 0, score: 0, tickets: 0, hatsLost: 0, closeCalls: 0, hands: {}, caught: {}, bosses: {}, chars: {}, dailies: 0, knocks: 0 },
     best: { score: BILLINGS.map(() => 0), act: 0, combo: 0, biggest: 0, hand: null },
     found: { hands: {}, props: {}, critters: {} },
@@ -61,6 +67,17 @@ function parseHand(v: unknown): { hand: HandId; total: number } | null {
   return has(HANDS, h.hand) ? { hand: h.hand as HandId, total: num(h.total) } : null;
 }
 
+/** Anything unknown falls back to the plain version. */
+export function parseLook(v: unknown): Look {
+  const o = obj(v);
+  return Object.fromEntries(LOOK_SLOTS.map((k) => [k, has(LOOKS[k], o[k]) ? o[k] : PLAIN[k]])) as unknown as Look;
+}
+
+export function ownsLook(s: Pick<Save, 'wardrobe' | 'feats'>, slot: LookSlot, id: string): boolean {
+  const u = LOOKS[slot][id].unlock;
+  return u.type === 'free' || (u.type === 'feat' ? !!s.feats[u.feat] : s.wardrobe[slot].includes(id));
+}
+
 export function parseSave(raw: string | null): Save {
   const d = freshSave();
   if (!raw) return d;
@@ -75,8 +92,12 @@ export function parseSave(raw: string | null): Save {
   for (const k of Object.keys(bindings) as (keyof typeof bindings)[]) if (typeof bind[k] === 'string' && bind[k]) bindings[k] = bind[k] as string;
   if (new Set(Object.values(bindings)).size < 6) Object.assign(bindings, DEFAULT_SETTINGS.bindings);
   const n = (k: keyof Lifetime) => num(life[k]);
+  const feats = counts(s.feats, FEAT_BY_ID) as Record<string, number>;
+  const closet = obj(s.wardrobe), look = parseLook(s.look);
+  const wardrobe = Object.fromEntries(LOOK_SLOTS.map((k) => [k, Object.keys(LOOKS[k]).filter((id) => arr(closet[k]).includes(id))])) as Save['wardrobe'];
+  for (const k of LOOK_SLOTS) if (!ownsLook({ wardrobe, feats }, k, look[k])) Object.assign(look, { [k]: PLAIN[k] });
   return {
-    v: VERSION, tickets: Math.floor(num(s.tickets)), chars, ribbons, maxBilling,
+    v: VERSION, tickets: Math.floor(num(s.tickets)), chars, ribbons, maxBilling, wardrobe, look,
     char: chars.includes(s.char as CharacterId) ? (s.char as CharacterId) : 'barnaby',
     ribbon: ribbons.includes(s.ribbon as RibbonId) ? (s.ribbon as RibbonId) : 'classic',
     billing: Math.floor(num(s.billing, 0, 0, maxBilling)),
@@ -87,7 +108,7 @@ export function parseSave(raw: string | null): Save {
     },
     best: { score: BILLINGS.map((_, i) => num(arr(best.score)[i])), act: num(best.act), combo: num(best.combo), biggest: num(best.biggest), hand: parseHand(best.hand) },
     found: { hands: counts(found.hands, HANDS), props: counts(found.props, PROPS), critters: counts(found.critters, CRITTERS) },
-    feats: counts(s.feats, FEAT_BY_ID) as Record<string, number>,
+    feats,
     daily: Object.fromEntries(Object.entries(obj(s.daily)).filter(([k]) => /^\d{4}-\d\d-\d\d$/.test(k)).map(([k, v]) => {
       const r = obj(v);
       return [k, { score: num(r.score), act: num(r.act, 1), won: bool(r.won, false), tries: num(r.tries, 1) }];
@@ -134,6 +155,7 @@ export function parseRun(raw: string | null): RunSave | null {
       cfg: {
         ...r.cfg, pool: props(r.cfg.pool), startProps: props(r.cfg.startProps), mutators: r.cfg.mutators.filter((m) => has(MUTATORS, m)),
         billing: Math.floor(num(r.cfg.billing, 0, 0, BILLINGS.length - 1)), seed: num(r.cfg.seed),
+        look: parseLook(r.cfg.look),
       },
     };
   } catch { return null; }
@@ -164,7 +186,7 @@ export function importCode(text: string): boolean {
 export const unlockedProps = (s: Save): PropId[] => PROP_IDS.filter((p) => { const u = PROPS[p].unlock; return !u || !!s.feats[u]; });
 export const bestScore = (s: Save) => Math.max(0, ...s.best.score);
 
-export interface Unlocks { props: PropId[]; chars: CharacterId[]; ribbons: RibbonId[]; billing: number | null }
+export interface Unlocks { props: PropId[]; chars: CharacterId[]; ribbons: RibbonId[]; looks: { slot: LookSlot; id: string }[]; billing: number | null }
 export interface RunResult { save: Save; newRecords: string[]; newFeats: Feat[]; newUnlocks: Unlocks; ticketsEarned: number }
 
 function grantFeats(s: Save, earned: Feat[]): Unlocks {
@@ -177,7 +199,8 @@ function grantFeats(s: Save, earned: Feat[]): Unlocks {
   const ribbons = RIBBON_IDS.filter((r) => !s.ribbons.includes(r) && byFeat(RIBBONS[r].unlock));
   s.chars = [...s.chars, ...chars];
   s.ribbons = [...s.ribbons, ...ribbons];
-  return { props, chars, ribbons, billing: null };
+  const looks = LOOK_SLOTS.flatMap((slot) => Object.keys(LOOKS[slot]).filter((id) => byFeat(LOOKS[slot][id].unlock)).map((id) => ({ slot, id })));
+  return { props, chars, ribbons, looks, billing: null };
 }
 
 const add = <K extends string>(a: Partial<Record<K, number>>, b: Partial<Record<K, number>>) => {
@@ -194,7 +217,7 @@ export function applyRun(prev: Save, r: RunSummary): RunResult {
     // A crew's score is not one rider's record or feat. Everyone keeps the tickets.
     s.tickets += r.tickets;
     s.runs = log();
-    return { save: s, newRecords: [], newFeats: [], newUnlocks: { props: [], chars: [], ribbons: [], billing: null }, ticketsEarned: r.tickets };
+    return { save: s, newRecords: [], newFeats: [], newUnlocks: { props: [], chars: [], ribbons: [], looks: [], billing: null }, ticketsEarned: r.tickets };
   }
   const l = prev.life;
   const newDay = !!r.daily && !prev.daily[r.daily];
@@ -268,6 +291,17 @@ export function buy(kind: 'char' | 'ribbon', id: CharacterId | RibbonId): boolea
   return true;
 }
 
+/** Buys a hat, coat or wheel and puts it on. */
+export function buyLook(slot: LookSlot, id: string): boolean {
+  const u = LOOKS[slot][id].unlock;
+  if (u.type !== 'tickets' || current.tickets < u.cost || ownsLook(current, slot, id)) return false;
+  setSave((s) => ({ ...s, tickets: s.tickets - u.cost, wardrobe: { ...s.wardrobe, [slot]: [...s.wardrobe[slot], id] }, look: { ...s.look, [slot]: id } }));
+  return true;
+}
+export function wear(slot: LookSlot, id: string) {
+  if (ownsLook(current, slot, id)) setSave((s) => ({ ...s, look: { ...s.look, [slot]: id } }));
+}
+
 export interface Goal { label: string; have: number; need: number; unit: string }
 /** Whatever unlock the player is proportionally closest to. */
 export function nextGoal(s: Save): Goal | null {
@@ -281,5 +315,7 @@ export function nextGoal(s: Save): Goal | null {
     const f = FEAT_BY_ID[PROPS[p].unlock ?? ''];
     if (f?.progress && !s.feats[f.id]) { const [have, need] = f.progress(s.life); goals.push({ label: PROPS[p].name, have, need, unit: f.desc.replace(/\.$/, '').toLowerCase() }); }
   }
+  // Clothes only once there is nothing left that changes how the game plays.
+  if (!goals.length) for (const k of LOOK_SLOTS) for (const id of Object.keys(LOOKS[k])) if (!ownsLook(s, k, id)) shop(LOOKS[k][id].unlock, LOOKS[k][id].name);
   return goals.sort((a, b) => b.have / b.need - a.have / a.need || a.need - b.need)[0] ?? null;
 }

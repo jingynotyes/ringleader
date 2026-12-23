@@ -55,12 +55,14 @@ export function App() {
   }, [curtain]);
   const play = useCallback(() => {
     const s = getSave();
-    begin({ char: s.char, ribbon: s.ribbon, billing: s.billing, pool: unlockedProps(s), seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], tutorial: !s.seenTutorial });
+    begin({ char: s.char, ribbon: s.ribbon, look: s.look, billing: s.billing, pool: unlockedProps(s), seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], tutorial: !s.seenTutorial });
   }, [begin]);
   const carryOn = useCallback(() => {
     const e = window.__ringleader?.engine, run = loadRun();
     if (!e || !run) { setKept(null); return; }
     party.leave();
+    // They may have changed in the dressing room since.
+    run.cfg = { ...run.cfg, ribbon: getSave().ribbon, look: getSave().look };
     curtain(run.cfg);
     e.resumeRun(run);
   }, [curtain]);
@@ -79,7 +81,7 @@ export function App() {
       return;
     }
     // The daily keeps its seed on retry. Anything else gets a new shuffle and any fresh unlocks.
-    if (lastCfg.current?.daily) begin({ ...lastCfg.current, ribbon: getSave().ribbon }); else play();
+    if (lastCfg.current?.daily) begin({ ...lastCfg.current, ribbon: getSave().ribbon, look: getSave().look }); else play();
   }, [begin, play, toMenu]);
 
   // Keyboard. Registered before the engine exists so that one Escape press cannot both pause and resume.
@@ -164,7 +166,7 @@ export function App() {
     if (code) void party.join(code);
     clearInvite();
   }, [curtain]);
-  useEffect(() => { party.refresh(); }, [save.char, save.ribbon]);
+  useEffect(() => { party.refresh(); }, [save.char, save.ribbon, save.look]);
 
   const onSettings = useCallback((next: Settings) => {
     setSave((s) => ({ ...s, settings: next }));

@@ -36,7 +36,7 @@ export interface Step { x: number; y: number; angle: number; lean: number; dash:
 /** One player: their body, ribbon, props and private numbers. */
 export interface Rider {
   seat: number;
-  look: PartyMember;
+  who: PartyMember;
   p: Player;
   ribbon: Ribbon; ghost: Ribbon;
   hud: HudState;
@@ -60,7 +60,7 @@ export interface Rider {
   turned: number;
 }
 const newRibbon = (): Ribbon => ({ pts: [], len: 0, cut: 0, hot: 0, cool: 0 });
-export const partyOf = (cfg: RunConfig): PartyMember[] => [{ char: cfg.char, ribbon: cfg.ribbon, pool: cfg.pool }, ...(cfg.party ?? [])];
+export const partyOf = (cfg: RunConfig): PartyMember[] => [{ char: cfg.char, ribbon: cfg.ribbon, look: cfg.look, pool: cfg.pool }, ...(cfg.party ?? [])];
 /** More riders score faster, so the crowd wants more. */
 export const partyQuota = (n: number) => 1 + 0.75 * (n - 1);
 
@@ -150,7 +150,7 @@ export class Sim {
     this.rs = makeRng(cfg.seed);
     this.rd = makeRng(cfg.seed ^ 0x5bd1e995);
     const party = partyOf(cfg);
-    party.forEach((look, i) => this.riders.push(this.makeRider(look, i, party.length)));
+    party.forEach((who, i) => this.riders.push(this.makeRider(who, i, party.length)));
     this.me = this.riders[0];
     this.sum = {
       score: 0, act: 1, won: false, char: cfg.char, billing: cfg.billing, daily: cfg.daily, time: 0, loops: 0, perfects: 0, biggest: 0,
@@ -159,12 +159,12 @@ export class Sim {
     };
     this.each(() => { for (const id of cfg.startProps) this.addProp(id); });
   }
-  private makeRider(look: PartyMember, seat: number, of: number): Rider {
-    const ch = CHARACTERS[look.char], cfg = this.cfg;
+  private makeRider(who: PartyMember, seat: number, of: number): Rider {
+    const ch = CHARACTERS[who.char], cfg = this.cfg;
     let hats = ch.hats - (cfg.billing >= 3 ? 1 : 0);
     if (cfg.mutators.includes('oneHat')) hats = 1;
     hats = Math.max(1, hats);
-    const p: Player = { x: (seat - (of - 1) / 2) * 120, y: this.ry * 0.35, vx: 0, vy: 0, angle: -Math.PI / 2, lean: 0, wheel: 0, hats, invuln: 1.5, dashT: 0, squash: 0, t: 0, char: look.char, dead: false };
+    const p: Player = { x: (seat - (of - 1) / 2) * 120, y: this.ry * 0.35, vx: 0, vy: 0, angle: -Math.PI / 2, lean: 0, wheel: 0, hats, invuln: 1.5, dashT: 0, squash: 0, t: 0, char: who.char, look: who.look, dead: false };
     const hud: HudState = {
       score: 0, act: 0, actName: '', actScore: 0, quota: 1, boss: null, timeLeft: 0, overtime: false, hats, maxHats: hats,
       combo: 0, comboT: 0, dash: 1, tickets: 0, props: [], tally: {}, event: null,
@@ -173,7 +173,7 @@ export class Sim {
     if (seat) for (const k of Object.keys(hud) as (keyof HudState)[]) if (!(OWN_HUD as readonly string[]).includes(k))
       Object.defineProperty(hud, k, { enumerable: true, get: () => this.riders[0].hud[k], set: (v) => { (this.riders[0].hud as unknown as Record<string, unknown>)[k] = v; } });
     return {
-      seat, look, p, ribbon: newRibbon(), ghost: newRibbon(), hud, lv: {}, want: null, slip: 0, options: [], rerolls: 3, dashCatch: [], ringN: 0, lastGasp: 99,
+      seat, who, p, ribbon: newRibbon(), ghost: newRibbon(), hud, lv: {}, want: null, slip: 0, options: [], rerolls: 3, dashCatch: [], ringN: 0, lastGasp: 99,
       fame: {}, parades: 0, shaves: 0, nerve: 0, smallN: 0, brushed: [],
       gone: false, steps: null, dashes: 0, quietT: 0, turned: 0,
     };
@@ -352,7 +352,7 @@ export class Sim {
     const boss = this.hud.act % 3 === 0;
     const luck = this.hud.act;
     const opts: PropId[] = [];
-    const pool = this.me.look.pool.filter((id) => this.has(id) < PROPS[id].max);
+    const pool = this.me.who.pool.filter((id) => this.has(id) < PROPS[id].max);
     const w = { common: 66, rare: 24 + luck * 1.5, legendary: 3 + luck * 0.7 };
     for (let i = 0; i < 3 && pool.length; i++) {
       const minRare = boss && i === 0;

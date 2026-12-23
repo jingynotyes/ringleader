@@ -203,7 +203,7 @@ export class Engine implements EngineApi {
     if (this.ended) return;
     this.ended = true;
     this.setPhase('over');
-    if (this.wire) for (const r of this.sim.crew) if (r.seat) this.wire.send({ t: 'end', summary: this.sim.as(r, () => ({ ...this.sim.summary(), char: r.look.char })) }, r.seat);
+    if (this.wire) for (const r of this.sim.crew) if (r.seat) this.wire.send({ t: 'end', summary: this.sim.as(r, () => ({ ...this.sim.summary(), char: r.who.char })) }, r.seat);
     this.emit({ type: 'runEnd', summary: this.sim.summary() });
   }
   private newSim(cfg: RunConfig, stage?: [number, number], seat = 0) {
@@ -230,7 +230,7 @@ export class Engine implements EngineApi {
     // the menu's demo show must be silent and must not leak events into the UI
     const live = () => this.phase !== 'attract';
     const shake = (v: number) => { if (this.settings.shake) this.shake = Math.min(1, Math.max(this.shake, v)); };
-    const colors = () => RIBBONS[this.sim.me.look.ribbon].colors;
+    const colors = () => RIBBONS[this.sim.me.who.ribbon].colors;
     const mine = () => this.sim.me.seat === this.sim.seat;
     // holding the picture still for one player would leave the others behind
     const solo = () => live() && !this.wire;
@@ -249,7 +249,7 @@ export class Engine implements EngineApi {
       },
       caught: (b, cx, cy) => this.fx.caught(b, cx, cy),
       hurt: (x, y) => {
-        this.fx.add('hat', x, y - 95, 460, 1.7, 1, '', 900, -Math.PI / 2 + (Math.random() - 0.5) * 1.4);
+        this.fx.lostHat(x, y - 95, this.sim.p.look?.hat);
         this.fx.stars(x, y - 40, 10, PAL.tomato); this.fx.puffs(x, y, 10);
         if (!mine()) return;
         shake(0.7); if (solo()) this.stop = 0.13; this.flash = this.settings.reducedFx ? 0.12 : 0.4; this.flashC = PAL.tomato;
@@ -480,10 +480,10 @@ export class Engine implements EngineApi {
     fx.under(ctx, t);
 
     if (this.mirror && this.phase === 'playing') this.mirror.tail();
-    for (const { p, ribbon, ghost, look, gone } of s.riders) {
+    for (const { p, ribbon, ghost, who, gone } of s.riders) {
       if (gone) continue;
       if (ghost.pts.length > 1) drawRibbon(ctx, [...ghost.pts, { x: -p.x, y: -p.y }], [PAL.plum, PAL.mint], { width: 14, time: t, hot: ghost.hot, alpha: 0.9, phase: ghost.cut });
-      if (ribbon.pts.length > 1 && !(p.dead && this.hooked)) drawRibbon(ctx, [...ribbon.pts, { x: p.x, y: p.y }], RIBBONS[look.ribbon].colors, { width: p.char === 'marcel' ? 19 : 15, time: t, hot: ribbon.hot, phase: ribbon.cut });
+      if (ribbon.pts.length > 1 && !(p.dead && this.hooked)) drawRibbon(ctx, [...ribbon.pts, { x: p.x, y: p.y }], RIBBONS[who.ribbon].colors, { width: p.char === 'marcel' ? 19 : 15, time: t, hot: ribbon.hot, phase: ribbon.cut });
     }
 
     if (s.waves.length) { ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, s.rx, s.ry, 0, 0, TAU); ctx.clip(); }
@@ -543,12 +543,12 @@ export class Engine implements EngineApi {
   private tags(ctx: CanvasRenderingContext2D) {
     const s = this.sim, z = clamp(0.72 / this.sc, 1, 1.7);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `800 ${19 * z}px "Barlow Condensed", sans-serif`;
-    for (const { p, seat, look, gone } of s.riders) {
+    for (const { p, seat, who, gone } of s.riders) {
       if (gone || (p.dead && this.phase !== 'playing')) continue;
       const word = seat === s.seat ? 'You' : `P${seat + 1}`, w = ctx.measureText(word).width + 14 * z, y = p.y + 24 * z, h = 23 * z;
       ctx.fillStyle = PAL.ink; ctx.fillRect(p.x - w / 2 - 3, y - h / 2 - 3, w + 6, h + 6);
-      ctx.fillStyle = RIBBONS[look.ribbon].colors[0]; ctx.fillRect(p.x - w / 2, y - h / 2, w, h);
-      ctx.fillStyle = look.ribbon === 'licorice' ? PAL.cream : PAL.ink; ctx.fillText(word, p.x, y + z);
+      ctx.fillStyle = RIBBONS[who.ribbon].colors[0]; ctx.fillRect(p.x - w / 2, y - h / 2, w, h);
+      ctx.fillStyle = who.ribbon === 'licorice' ? PAL.cream : PAL.ink; ctx.fillText(word, p.x, y + z);
     }
   }
 
