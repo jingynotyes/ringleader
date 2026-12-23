@@ -40,6 +40,11 @@ jobs:
           sleep 60
           xcrun simctl io "$id" screenshot launch.png
           xcrun simctl spawn "$id" launchctl list | grep io.github.jingynotyes.ringleader
+      # For anyone who can read the log but not download the picture: base64 -d turns this back into a JPEG.
+      - name: Small copy of the picture
+        run: |
+          sips -Z 700 -s format jpeg -s formatOptions 60 launch.png --out small.jpg >/dev/null
+          base64 -b 120 -i small.jpg
       - uses: actions/upload-artifact@v4
         if: always()
         with:
