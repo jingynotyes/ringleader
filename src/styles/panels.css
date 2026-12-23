@@ -126,7 +126,7 @@
 .end footer { flex: none; display: flex; justify-content: center; align-items: center; gap: 34px; padding: 9px 20px 17px; border-top: 5px solid var(--ink); background: var(--mustard); }
 .end footer .slab { font-size: 34px; padding: 8px 32px 11px; } .end footer kbd { font-size: 18px; vertical-align: middle; margin-left: 10px; }
 
-@media (pointer: coarse) { .end footer kbd, .card kbd, .reroll kbd { display: none; } }
+@media (pointer: coarse) { .end footer kbd, .pause kbd, .card kbd, .reroll kbd { display: none; } }
 @media (max-width: 700px) {
   .scrim { padding: 14px 13px calc(20px + env(safe-area-inset-bottom)); }
   .poster-head { padding: 10px 14px; gap: 12px; } .poster-head .ticket { font-size: 22px; } .poster-body { padding: 16px 15px 22px; }

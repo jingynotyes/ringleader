@@ -115,3 +115,4 @@
 }
 
 .pause-note { font-weight: 700; font-size: 19px; opacity: .8; margin-top: 6px; }
+.pause kbd { font-size: 18px; vertical-align: middle; margin-left: 8px; }
