@@ -10,6 +10,7 @@ export type CritterKind =
   | 'bomb'   // lit juggling bomb: ring it to make it blow up in your favour
   | 'goose'  // golden goose: rare jackpot, flees
   | 'partyLion' // secret: turns up on rare nights, pounces, pays well
+  | 'wisp'   // lives in the Dark Garden: puts out lamps
   | 'bertha' | 'twinA' | 'twinB' | 'critic'; // bosses
 
 export type CritterState = 'enter' | 'roam' | 'tell' | 'charge' | 'stun';
@@ -68,12 +69,15 @@ export type PropId =
   | 'confettiCannon' | 'soreLoser' | 'dashRing' | 'starTreatment' | 'openAuditions' | 'excuseMe' | 'peanutGallery'
   | 'mobius' | 'blackTent' | 'doubleFeature' | 'understudy' | 'typecast' | 'longParade' | 'noNet' | 'clownCar';
 
-export type EventId = 'stampede' | 'lightsOut' | 'goose' | 'cannons' | 'balloons' | 'banana' | 'turntable' | 'tomatoes';
+export type EventId = 'stampede' | 'dance' | 'spotlight' | 'fireworks' | 'lightsOut' | 'goose' | 'cannons' | 'balloons' | 'banana' | 'turntable' | 'tomatoes';
+
+/** Worlds to play in besides the Big Top. Each has its own job to do; see content.ts and engine/errand.ts */
+export type PlaceId = 'harbour' | 'lake' | 'garden';
 
 export type MutatorId = 'giants' | 'tiny' | 'speedy' | 'oneHat' | 'dark' | 'wilds' | 'snips' | 'spinning';
 
 /** Cosmetics: what the ringleader wears and rides. Never read by the sim's rules. */
-export type HatId = 'topper' | 'party' | 'bowler' | 'fez' | 'teacup' | 'cake' | 'halo' | 'crown';
+export type HatId = 'topper' | 'party' | 'bowler' | 'fez' | 'teacup' | 'cake' | 'halo' | 'crown' | 'captain' | 'bobble' | 'pumpkin';
 export type CoatId = 'own' | 'pistachio' | 'moonlight' | 'grape' | 'undertaker' | 'snow' | 'footlights';
 export type WheelId = 'own' | 'wagon' | 'daisy' | 'record' | 'donut' | 'pizza' | 'hypno';
 export interface Look { hat: HatId; coat: CoatId; wheel: WheelId }
@@ -93,6 +97,8 @@ export type RibbonId = 'classic' | 'mustard' | 'mint' | 'licorice' | 'candy' | '
 export interface PartyMember { char: CharacterId; ribbon: RibbonId; look?: Look; held?: Held | null; /** props they have unlocked */ pool: PropId[] }
 
 export interface RunConfig {
+  /** where the show is. Missing = the Big Top */
+  place?: PlaceId;
   char: CharacterId;
   ribbon: RibbonId;
   look?: Look;
@@ -112,6 +118,8 @@ export interface RunConfig {
   party?: PartyMember[];
 }
 
+/** `to` says which number it went into; 'ring' means it made or filled the ring itself. */
+export interface PropShare { id: PropId; to: 'chips' | 'mult' | 'ring'; text: string }
 export interface HandResult {
   hand: HandId; name: string;
   chips: number; mult: number; total: number;
@@ -121,10 +129,14 @@ export interface HandResult {
   combo: number;
   /** for boss acts: did the ring contain the boss (or both twins)? */
   hitBoss: boolean;
+  /** what each of the rider's props did for this ring, in the order it was scored */
+  added: PropShare[];
 }
 
 export interface RunSummary {
   score: number; act: number; won: boolean; char: CharacterId; billing: number; daily: string | null;
+  /** missing = the Big Top. Elsewhere, acts are nights */
+  place?: PlaceId;
   time: number; loops: number; perfects: number; biggest: number; bestCombo: number; hatsLost: number;
   tickets: number;
   bestHand: { hand: HandId; total: number } | null;
@@ -149,6 +161,9 @@ export interface HudState {
   /** points banked this act / points needed. On boss acts this is boss damage / boss HP */
   actScore: number; quota: number;
   boss: string | null;
+  place: PlaceId | null;
+  /** what the ferry is waiting for. Replaced, never mutated */
+  orders: Species[][];
   timeLeft: number;            // seconds; 0 when overtime
   overtime: boolean;
   hats: number; maxHats: number;
@@ -179,7 +194,7 @@ export type EngineEvent =
   | { type: 'hatLost'; left: number }
   | { type: 'coach'; text: string | null }     // tutorial prompt (null = hide)
   | { type: 'toast'; text: string }
-  | { type: 'victory' }                          // act 9 cleared; run continues into encore if they choose
+  | { type: 'victory' }                          // last act cleared; run continues into encore if they choose
   | { type: 'checkpoint'; run: RunSave }           // safe point reached: persist it
   | { type: 'runEnd'; summary: RunSummary };
 
@@ -231,7 +246,7 @@ export type Sfx =
   | 'loop' | 'loopBig' | 'perfect' | 'empty' | 'catch' | 'tick' | 'dash' | 'hurt' | 'snip' | 'boom'
   | 'honk' | 'squeak' | 'growl' | 'goose' | 'jackpot' | 'whistle' | 'cannon' | 'splat' | 'pop' | 'ticket'
   | 'actStart' | 'actClear' | 'bossIn' | 'bossHit' | 'bossDown' | 'overtime' | 'hook' | 'gasp' | 'cheer' | 'crickets'
-  | 'hover' | 'click' | 'card' | 'legendary' | 'unlock' | 'victory' | 'comboUp' | 'comboLost';
+  | 'hover' | 'click' | 'card' | 'legendary' | 'unlock' | 'victory' | 'comboUp' | 'comboLost' | 'firework' | 'fanfare' | 'dance';
 
 /** Implemented by src/audio/audio.ts as `export const audio: AudioApi` */
 export interface AudioApi {

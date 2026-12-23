@@ -2,12 +2,13 @@
 // The host runs the whole sim. Guests ride only themselves, report where they went, and draw what the host sends.
 import { CHARACTERS, CRITTERS, PROPS, RIBBONS } from '../content';
 import type { EngineEvent, Phase, PropId, RunConfig, RunSummary } from '../types';
+import type { Duck, Lamp } from './errand';
 import { clamp, dist, TAU, type Pt } from './math';
 import type { Beast, Host, Rider, Ribbon, Sim, Step } from './sim';
 
 /** Things the show does to the screen and speakers, by name and whose they are, so that guests can do them too. */
 export type Cue = [name: keyof Host, args: unknown[], seat: number];
-export const CUES: ReadonlySet<string> = new Set<keyof Host>(['emit', 'sfx', 'ring', 'caught', 'hurt', 'cut', 'boom', 'splat', 'pop', 'text', 'dashed', 'puff', 'bossDown', 'clear']);
+export const CUES: ReadonlySet<string> = new Set<keyof Host>(['emit', 'sfx', 'ring', 'caught', 'hurt', 'cut', 'boom', 'splat', 'pop', 'text', 'dashed', 'puff', 'bossDown', 'clear', 'streak']);
 
 export type HostMsg =
   | { t: 'start'; cfg: RunConfig; stage: [number, number]; seat: number }
@@ -55,13 +56,17 @@ const BEAST = ['id', 'kind', 'x', 'y', 'vx', 'vy', 'r', 't', 'seed', 'state', 's
 const BODY = ['x', 'y', 'vx', 'vy', 'angle', 'lean', 'wheel', 'hats', 'invuln', 'dashT', 'squash', 't', 'dead'] as const satisfies readonly (keyof Rider['p'])[];
 const HUD = ['hats', 'maxHats', 'dash', 'combo', 'comboT', 'tally', 'heldSpent'] as const;
 const SHOW = ['spinV', 'spin', 'dark', 'excite', 'state', 'stateT', 'time', 'actT', 'overT', 'bossType'] as const satisfies readonly (keyof Sim)[];
-const SHARED = ['score', 'act', 'actName', 'actScore', 'quota', 'boss', 'timeLeft', 'overtime', 'tickets', 'event'] as const;
+const SHARED = ['score', 'act', 'actName', 'actScore', 'quota', 'boss', 'timeLeft', 'overtime', 'tickets', 'event', 'orders'] as const;
+const DUCK = ['x', 'y', 'vx', 'vy', 't', 'seed', 'by'] as const satisfies readonly (keyof Duck)[];
+const LAMP = ['x', 'y', 'lit', 't', 'out'] as const satisfies readonly (keyof Lamp)[];
 type Row = unknown[];
 
 export interface Snap {
   n: number;
   show: Row; hud: Row; beasts: Row[]; boss: number[];
   shots: Sim['shots']; waves: Sim['waves']; holes: Sim['holes']; balloons: Sim['balloons']; bananas: Sim['bananas']; darts: [number, number, number, number][];
+  /** ducklings, lamps: whatever the job in this world is made of */
+  job: [Row[], Row[]] | null;
   riders: { ack: number; gone: boolean; slip: number; turned: number; p: Row; hud: Row; rib: [string, number, number]; gh: [string, number, number] | null }[];
 }
 const take = (o: object, keys: readonly string[]): Row => keys.map((k) => { const v = (o as Record<string, unknown>)[k]; return typeof v === 'number' ? r2(v) : v; });
@@ -73,6 +78,7 @@ export function snapshot(s: Sim, n: number, acks: number[]): Snap {
   return {
     n, show: take(s, SHOW), hud: take(s.riders[0].hud, SHARED), beasts: s.beasts.map((b) => take(b, BEAST)), boss: s.boss.map((b) => b.id),
     shots: tidy(s.shots), waves: tidy(s.waves), holes: tidy(s.holes), balloons: tidy(s.balloons), bananas: tidy(s.bananas), darts: s.darts.map((d) => [r1(d.x), r1(d.y), r2(d.a), r2(d.t)]),
+    job: s.errand && [s.errand.ducks.map((d) => take(d, DUCK)), s.errand.lamps.map((l) => take(l, LAMP))],
     riders: s.riders.map((r, i) => ({
       ack: acks[i] ?? 0, gone: r.gone, slip: r2(r.slip), turned: r.turned, p: take(r.p, BODY), hud: take(r.hud, HUD),
       rib: packRibbon(r.ribbon), gh: r.lv.understudy ? packRibbon(r.ghost) : null,
@@ -117,6 +123,7 @@ export class Mirror {
       r.p.x += r.p.vx * dt; r.p.y += r.p.vy * dt; r.p.wheel += (Math.hypot(r.p.vx, r.p.vy) * dt) / 14;
       this.close(r.p, dt);
     }
+    if (s.errand) { for (const d of s.errand.ducks) { d.x += d.vx * dt; d.y += d.vy * dt; d.t += dt; } for (const l of s.errand.lamps) l.t += dt; }
     for (const o of s.shots) o.t = Math.min(o.dur, o.t + dt);
     for (const w of s.waves) w.r += 340 * dt;
     for (const o of s.holes) o.t += dt;
@@ -163,6 +170,10 @@ export class Mirror {
     s.boss = s.beasts.filter((b) => m.boss.includes(b.id));
     s.shots = m.shots; s.waves = m.waves; s.holes = m.holes; s.balloons = m.balloons; s.bananas = m.bananas;
     s.darts = m.darts.map(([x, y, a, t]) => ({ x, y, a, t, target: null, by: s.me }));
+    if (s.errand && m.job) {
+      const read = <T extends object>(rows: Row[], keys: readonly string[]) => rows.map((row) => { const o = {} as T; give(o, keys, row); return o; });
+      s.errand.ducks = read<Duck>(m.job[0], DUCK); s.errand.lamps = read<Lamp>(m.job[1], LAMP);
+    }
     m.riders.forEach((q, i) => {
       const r = s.riders[i];
       if (!r) return;

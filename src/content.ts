@@ -1,4 +1,4 @@
-import type { CharacterId, CoatId, CritterKind, EventId, HandId, HatId, HeldId, Look, LookSlot, MutatorId, PropId, Rarity, RibbonId, Species, WheelId } from './types';
+import type { CharacterId, CoatId, CritterKind, EventId, HandId, HatId, HeldId, Look, LookSlot, MutatorId, PlaceId, PropId, Rarity, RibbonId, Species, WheelId } from './types';
 
 /** Circus-poster palette. Everything on canvas and in the UI draws from this. */
 export const PAL = {
@@ -32,10 +32,11 @@ export const CRITTERS: Record<CritterKind, { name: string; color: string; note: 
   mime: { name: 'Hush', color: PAL.mint, note: 'Copies your steering in reverse. Trapped in a box of its own making.' },
   bear: { name: 'Bruno', color: PAL.fur, note: 'Trained on a tricycle. Paws the ground, then charges in a straight line.' },
   wild: { name: 'The Jester', color: PAL.pink, note: 'Counts as whatever species your ring needs most.' },
-  snip: { name: 'Snips', color: PAL.mustard, note: 'A crab with a grudge against ribbon. Cuts any trail it walks across.' },
+  snip: { name: 'Snips', color: PAL.mustard, note: 'A crab with a grudge against ribbon. Cuts trails through the middle, then needs a breather.' },
   bomb: { name: 'Fizz', color: PAL.night, note: 'A juggling bomb, already lit. Ring it before it blows and the blast works for you.' },
   goose: { name: 'The Golden Goose', color: PAL.butter, note: 'Worth a fortune. Knows it.' },
   partyLion: { name: 'The Pink Party Lion', color: PAL.pink, note: 'Was not invited. Brought the hat, the horn and the cake. Pounces on anyone who is not dancing.', secret: true },
+  wisp: { name: 'Will', color: '#9fe8ff', note: 'Lives in the Dark Garden and likes it dark. Blows out lamps, then says it was the wind.' },
   bertha: { name: 'Big Bertha', color: '#8f8ac0', note: 'Headliner. Eleven tons. Stomps when ignored.' },
   twinA: { name: 'Castor', color: PAL.tomato, note: 'Half of the Flying Twins. Only counts when ringed with his brother.' },
   twinB: { name: 'Pollux', color: PAL.sky, note: 'The other half. Refuses to share a dressing room.' },
@@ -142,6 +143,9 @@ export const HATS: Record<HatId, LookDef> = {
   cake: { name: 'Wedding Cake', desc: 'One tier per hat. Do not lose the bottom one.', unlock: { type: 'tickets', cost: 200 } },
   halo: { name: 'Halo', desc: 'Awarded for good behaviour.', unlock: { type: 'feat', feat: 'spotless4', hint: 'Reach Act 4 without losing a hat' } },
   crown: { name: 'Crown', desc: 'Even The Critic stood up.', unlock: { type: 'feat', feat: 'critic1', hint: 'Beat The Critic' } },
+  captain: { name: 'Captain’s Cap', desc: 'You may now marry people.', unlock: { type: 'feat', feat: 'harbour1', hint: 'Finish the Night Ferry' } },
+  bobble: { name: 'Bobble Hat', desc: 'Knitted by a grateful duck.', unlock: { type: 'feat', feat: 'lake1', hint: 'Finish Thin Ice' } },
+  pumpkin: { name: 'Pumpkin', desc: 'Still a little bit lit.', unlock: { type: 'feat', feat: 'garden1', hint: 'Finish the Dark Garden' } },
 };
 /** `colors`: none = whatever the character came in, several = fades from one to the next. */
 export const COATS: Record<CoatId, LookDef & { colors: string[] }> = {
@@ -189,8 +193,36 @@ export const CRATE_PRICE = 25;
 /** Chance of each rarity, in percent, while there is still something of that rarity to win. */
 export const CRATE_ODDS: Record<Rarity, number> = { common: 70, rare: 25, legendary: 5 };
 
+/** Props that make each other better. Draft cards point out the ones you already have. */
+const SPECIES_PROPS: PropId[] = ['carrot', 'fishBucket', 'pieTin', 'honeyPot', 'invisibleBox'];
+const PAIRS: [PropId, PropId[]][] = [
+  ['cattleCall', [...SPECIES_PROPS, 'starTreatment', 'typecast', 'wildCard']],
+  ['starTreatment', [...SPECIES_PROPS, 'typecast', 'wildCard']],
+  ['typecast', SPECIES_PROPS],
+  ['mixedNuts', ['openAuditions', 'longParade', 'wildCard', 'magnetFinish', 'longRibbon']],
+  ['longParade', ['openAuditions', 'wildCard', 'magnetFinish', 'longRibbon']],
+  ['noNet', ['closeShave', 'excuseMe', 'whistle']],
+  ['excuseMe', ['closeShave', 'whistle', 'dashRing']],
+  ['dashRing', ['whistle', 'hatTrick']],
+  ['soreLoser', ['freshHat']],
+  ['peanutGallery', ['shortSpan', 'clownCar', 'crowdPleaser', 'twinBilling', 'tightTurns']],
+  ['shortSpan', ['clownCar', 'crowdPleaser', 'twinBilling', 'tightTurns']],
+  ['clownCar', ['bigTips', 'tightTurns']],
+  ['perfectionist', ['tightTurns', 'doubleFeature']],
+  ['hatTrick', ['encoreEcho', 'understudy', 'doubleFeature']],
+  ['encoreEcho', ['blackTent', 'mobius']],
+  ['mobius', ['longRibbon', 'blackTent']],
+  ['staticRibbon', ['longRibbon']],
+];
+/** Which of the props in `bag` this one works well with. */
+export const partners = (id: PropId, bag: PropId[]): PropId[] =>
+  [...new Set(bag)].filter((o) => o !== id && PAIRS.some(([a, list]) => (a === id && list.includes(o)) || (a === o && list.includes(id))));
+
 export const EVENTS: Record<EventId, { name: string; blurb: string }> = {
   stampede: { name: 'Stampede!', blurb: 'One species. All of them.' },
+  dance: { name: 'Dance Circle!', blurb: 'Ride round the lot of them.' },
+  spotlight: { name: 'Follow Spot!', blurb: 'Rings in the light score double.' },
+  fireworks: { name: 'Fireworks!', blurb: 'They stun the critters, not you.' },
   lightsOut: { name: 'Lights Out!', blurb: 'Someone forgot the electric bill.' },
   goose: { name: 'Golden Goose!', blurb: 'Ring it before it leaves.' },
   cannons: { name: 'Cannon Salute!', blurb: 'Stay out of the circles.' },
@@ -222,3 +254,45 @@ export const BILLINGS = [
 
 export const ACT_NAMES = ['Doors Open', 'Warm-Up', 'Big Bertha', 'Loose Cages', 'High Wire', 'The Flying Twins', 'No Refunds', 'House on Fire', 'The Critic'];
 export const FINAL_ACT = 9;
+
+export interface PlaceDef {
+  name: string; blurb: string; /** what you do there */ job: string;
+  /** short, for the HUD on the first night */ coach: string;
+  nights: string[]; events: EventId[];
+  /** the line under the night's name, given how much is needed */ goal: (n: number) => string;
+  /** seconds a night lasts */ time: number;
+  cleared: string; won: string; bow: string;
+}
+export const PLACES: Record<PlaceId, PlaceDef> = {
+  harbour: {
+    name: 'The Night Ferry', blurb: 'The ferry will not sail without its passengers, and it is picky.',
+    job: 'Ring exactly who the ferry asks for. Two orders are open at a time.',
+    coach: 'Fill the orders at the top. Ring everyone on one of them together',
+    nights: ['Gangplank', 'High Tide', 'Fog Horn', 'Full Hold', 'Last Boat Out'], events: ['stampede', 'stampede', 'goose', 'balloons', 'banana', 'cannons', 'dance', 'fireworks'],
+    goal: (n) => `Fill ${n} orders`, time: 60, cleared: 'All aboard.', won: 'The ferry sailed', bow: 'Waved the last boat off.',
+  },
+  lake: {
+    name: 'Thin Ice', blurb: 'Somebody left the ducklings out on the lake. The ice has no opinion about steering.',
+    job: 'Ride past ducklings and they follow you. Ring the nest to bring them home. Long lines pay best, but one bump scatters them.',
+    coach: 'Ride past ducklings to collect them, then ring the nest',
+    nights: ['First Frost', 'Black Ice', 'Snow Day', 'Cold Snap', 'The Big Thaw'], events: ['stampede', 'goose', 'balloons', 'cannons', 'fireworks'],
+    goal: (n) => `Bring ${n} ducklings home`, time: 60, cleared: 'Everyone is warm.', won: 'Every duckling is home', bow: 'Thanked by several ducks.',
+  },
+  garden: {
+    name: 'The Dark Garden', blurb: 'Nobody has seen the gardener since the lamps went out.',
+    job: 'Ring a lamp to light it. Get them all lit at once. Wills blow them out again, so ring those too.',
+    coach: 'Ring a lamp to light it. Light them all at once',
+    nights: ['Dusk', 'Moths', 'Witching Hour', 'No Moon', 'Before Dawn'], events: ['stampede', 'goose', 'balloons', 'banana'],
+    goal: (n) => `Light all ${n} lamps at once`, time: 60, cleared: 'Not so scary now.', won: 'The garden is lit', bow: 'Left a light on.',
+  },
+};
+export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
+export const PLACE_NIGHTS = 5;
+export const BIG_TOP = { name: 'The Big Top', blurb: 'Where it all started.', job: 'Nine acts, three bosses. Matching critters score like poker hands.' };
+/** Props that only raise the score. A job is not done with points, so other worlds never offer these. */
+export const SCORE_PROPS: ReadonlySet<PropId> = new Set<PropId>([
+  'bigTips', 'twinBilling', 'crowdPleaser', 'mixedNuts', 'closeShave', 'shortSpan', 'hatTrick', 'perfectionist', 'starTreatment',
+  'excuseMe', 'peanutGallery', 'doubleFeature', 'typecast', 'longParade', 'noNet', 'clownCar',
+]);
+/** Props about who turns up, which only matters where there are orders to fill. */
+export const CROWD_PROPS: ReadonlySet<PropId> = new Set<PropId>(['cattleCall', 'carrot', 'fishBucket', 'pieTin', 'honeyPot', 'invisibleBox', 'wildCard', 'openAuditions']);

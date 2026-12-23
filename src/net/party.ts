@@ -3,13 +3,13 @@
 import { useSyncExternalStore } from 'react';
 import type { DataConnection, Peer } from 'peerjs';
 import { RIBBON_IDS } from '../content';
-import type { EngineApi, Look, PartyMember, RibbonId, RunConfig } from '../types';
+import type { EngineApi, Look, PartyMember, PlaceId, RibbonId, RunConfig } from '../types';
 import { isChar, isProp, isRibbon, type GuestMsg, type HostMsg } from '../engine/wire';
 import { carried } from '../meta/crate';
 import { getSave, parseHeld, parseLook, unlockedProps } from '../meta/save';
 
 /** Raise this whenever the messages change, so that two versions of the game never try to play together. */
-const VERSION = 1;
+const VERSION = 2;
 export const MAX_RIDERS = 4;
 const PREFIX = 'ringleader-world-';
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so no words
@@ -21,6 +21,8 @@ export interface World {
   code: string;
   host: boolean;
   members: Member[];
+  /** where the next show is. Null = the Big Top */
+  place: PlaceId | null;
   /** a show is on */
   showing: boolean;
   /** what went wrong, or what is going on */
@@ -28,13 +30,13 @@ export interface World {
 }
 type PartyMsg =
   | { p: 'hello'; v: number; me: PartyMember }
-  | { p: 'lobby'; members: Member[]; showing: boolean }
+  | { p: 'lobby'; members: Member[]; showing: boolean; place: PlaceId | null }
   | { p: 'no'; why: string }
   | { p: 'ping' }
   | { p: 'bye' };
 interface Friend { conn: DataConnection; fast: RTCDataChannel | null; heard: number; me: PartyMember | null; seat: number }
 
-const NONE: World = { status: 'none', code: '', host: false, members: [], showing: false, note: '' };
+const NONE: World = { status: 'none', code: '', host: false, members: [], place: null, showing: false, note: '' };
 export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
 const newCode = () => [...crypto.getRandomValues(new Uint32Array(5))].map((n) => LETTERS[n % LETTERS.length]).join('');
 const myself = (): PartyMember => { const s = getSave(); return { char: s.char, ribbon: s.ribbon, look: s.look, held: carried(s), pool: unlockedProps(s) }; };
@@ -101,7 +103,7 @@ export class Party {
       this.tell();
       return;
     }
-    this.fail('Could not open a world. Check your connection and try again.');
+    this.fail('Could not start a party. Check your connection and try again.');
   }
 
   async join(text: string) {
@@ -114,7 +116,7 @@ export class Party {
     const until = Date.now() + KNOCK_FOR;
     const knock = () => {
       if (life !== this.life || this.friends.length) return;
-      if (Date.now() > until) { this.fail(`Could not reach world ${code}. Check the code, and ask your friend to keep the game open.`); return; }
+      if (Date.now() > until) { this.fail(`Could not reach party ${code}. Check the code, and ask your friend to keep the game open.`); return; }
       const conn = peer.connect(PREFIX + code, { serialization: 'raw', reliable: true });
       const giveUp = setTimeout(() => { if (!conn.open) { conn.close(); again(); } }, 12_000);
       conn.on('open', () => {
@@ -128,7 +130,7 @@ export class Party {
     };
     let waiting = false;
     const again = () => { if (waiting) return; waiting = true; setTimeout(() => { waiting = false; knock(); }, 2500); };
-    peer.on('error', (e) => { if (e.type === 'peer-unavailable') { if (life === this.life) this.set({ note: 'Looking for that world. Your friend needs to have the game open.' }); again(); } });
+    peer.on('error', (e) => { if (e.type === 'peer-unavailable') { if (life === this.life) this.set({ note: 'Looking for that party. Your friend needs to have the game open.' }); again(); } });
     knock();
   }
 
@@ -211,7 +213,7 @@ export class Party {
     }
     if (m.p === 'bye') this.lose(f);
     else if (this.world.host) { if (m.p === 'hello') this.admit(f, m); }
-    else if (m.p === 'lobby') this.set({ status: 'lobby', members: m.members, showing: m.showing, note: '' });
+    else if (m.p === 'lobby') this.set({ status: 'lobby', members: m.members, showing: m.showing, place: m.place, note: '' });
     else if (m.p === 'no') this.fail(m.why);
   }
 
@@ -223,7 +225,7 @@ export class Party {
     const me = readMember(m.me);
     const no = (why: string) => { this.whisper(f, { p: 'no', why }); this.friends = this.friends.filter((o) => o !== f); setTimeout(() => f.conn.close(), 500); };
     if (m.v !== VERSION || !me) { no('You two have different versions of the game. Reload the page, both of you.'); return; }
-    if (!f.me && this.friends.filter((o) => o.me).length >= MAX_RIDERS - 1) { no('That world is full.'); return; }
+    if (!f.me && this.friends.filter((o) => o.me).length >= MAX_RIDERS - 1) { no('That party is full.'); return; }
     f.me = me;
     this.tell();
   }
@@ -233,8 +235,8 @@ export class Party {
     const guests = this.friends.filter((f) => f.me), showing = this.world.showing;
     const crew = sortRibbons([myself(), ...guests.map((f) => f.me!)]).map((m, i): Member => ({ char: m.char, ribbon: m.ribbon, look: m.look, you: false, riding: showing && (!i || guests[i - 1].seat > 0) }));
     const from = (seat: number) => crew.map((m, i) => ({ ...m, you: i === seat }));
-    guests.forEach((f, i) => this.whisper(f, { p: 'lobby', members: from(i + 1), showing }));
-    this.set({ members: from(0) });
+    guests.forEach((f, i) => this.whisper(f, { p: 'lobby', members: from(i + 1), showing, place: getSave().crewPlace }));
+    this.set({ members: from(0), place: getSave().crewPlace });
   }
   private lose(f: Friend) {
     if (!this.friends.includes(f)) return;
@@ -242,7 +244,7 @@ export class Party {
     f.conn.close();
     if (this.world.host) { if (f.seat) this.engine()?.seatLeft(f.seat); this.tell(); return; }
     const was = this.world.showing;
-    this.leave('Your friend closed their world.');
+    this.leave('Your friend closed their party.');
     if (was) this.onLost();
   }
   private startBeat() {
@@ -260,7 +262,7 @@ export class Party {
     this.friends.forEach((f) => { f.seat = 0; });
     guests.forEach((f, i) => { f.seat = i + 1; });
     const [me, ...party] = sortRibbons([myself(), ...guests.map((f) => f.me!)]);
-    const cfg: RunConfig = { ...me, billing: s.billing, seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], tutorial: false, ...(party.length && { party }) };
+    const cfg: RunConfig = { ...me, ...(s.crewPlace && { place: s.crewPlace }), billing: s.billing, seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], tutorial: false, ...(party.length && { party }) };
     this.set({ showing: true });
     this.onShow(cfg);
     e.startRun(cfg, {

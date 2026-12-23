@@ -55,8 +55,16 @@
   .title-nav em { display: none; } .title-nav .line { white-space: nowrap; }
   .title-nav .ticket { font-size: min(18px, 3.7vw); }
 }
+/* An unfinished show adds a button, so the menu needs a little more room. */
+@media (max-width: 700px) and (min-height: 781px) and (max-height: 880px) and (orientation: portrait) {
+  .title-crest { margin-top: 2vw; }
+  .play { font-size: 18vw; }
+  .title-foot, .title-go { gap: 12px; }
+  .title-nav .line { min-height: 42px; }
+}
 /* Small phones held upright: everything gives a little so that the whole menu fits. */
-@media (max-width: 700px) and (max-height: 700px) and (orientation: portrait) {
+@media (max-width: 700px) and (max-height: 780px) and (orientation: portrait) {
+  .title:has(.carry) .title-crest p { display: none; } /* Continue takes its place */
   .title-name { margin-top: 24px; }
   .title-name .lockup-word { font-size: 21vw; }
   .title-name .lockup-word + .lockup-word { font-size: 13.800vw; }
@@ -66,6 +74,12 @@
   .title-foot, .title-go { gap: 10px; }
   .play { font-size: 17vw; }
   .title-nav .line { min-height: 40px; padding-block: 4px; }
+}
+@media (max-width: 700px) and (max-height: 600px) and (orientation: portrait) {
+  .title-crest canvas { width: 50px !important; height: 50px !important; }
+  .play { font-size: 14vw; }
+  .title-nav .line { min-height: 34px; padding-block: 2px; }
+  .title-foot, .title-go { gap: 6px; }
 }
 @media (max-height: 680px) and (min-width: 701px) {
   .title-nav { display: grid; grid-template-columns: auto auto; justify-items: start; column-gap: 26px; }
