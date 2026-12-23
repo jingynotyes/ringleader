@@ -22,8 +22,10 @@ export const SPECIES: Species[] = ['honk', 'seal', 'rabbit', 'mime', 'bear'];
 export const PERFECT_ROUNDNESS = 0.8;
 /** The most Star Treatment adds per critter, and The Long Parade per hand. */
 export const FAME_CAP = 60, PARADE_CAP = 20;
+/** seconds the Pink Party Lion spends in the air */
+export const POUNCE = 0.55;
 
-export const CRITTERS: Record<CritterKind, { name: string; color: string; note: string }> = {
+export const CRITTERS: Record<CritterKind, { name: string; color: string; note: string; secret?: boolean }> = {
   honk: { name: 'Honk', color: PAL.tomato, note: 'A clown that is mostly nose. Waddles straight at you because it wants a hug. Do not accept the hug.' },
   seal: { name: 'Slick', color: PAL.sky, note: 'Slides on its belly and bounces off the ringside. Has never once looked where it is going.' },
   rabbit: { name: 'Hatless', color: PAL.cream, note: 'Got out of the hat and is not going back in. Hops away when you get close.' },
@@ -33,6 +35,7 @@ export const CRITTERS: Record<CritterKind, { name: string; color: string; note: 
   snip: { name: 'Snips', color: PAL.mustard, note: 'A crab with a grudge against ribbon. Cuts any trail it walks across.' },
   bomb: { name: 'Fizz', color: PAL.night, note: 'A juggling bomb, already lit. Ring it before it blows and the blast works for you.' },
   goose: { name: 'The Golden Goose', color: PAL.butter, note: 'Worth a fortune. Knows it.' },
+  partyLion: { name: 'The Pink Party Lion', color: PAL.pink, note: 'Was not invited. Brought the hat, the horn and the cake. Pounces on anyone who is not dancing.', secret: true },
   bertha: { name: 'Big Bertha', color: '#8f8ac0', note: 'Headliner. Eleven tons. Stomps when ignored.' },
   twinA: { name: 'Castor', color: PAL.tomato, note: 'Half of the Flying Twins. Only counts when ringed with his brother.' },
   twinB: { name: 'Pollux', color: PAL.sky, note: 'The other half. Refuses to share a dressing room.' },

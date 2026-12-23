@@ -1,5 +1,5 @@
 import type { Critter, CritterKind } from '../types';
-import { PAL } from '../content';
+import { PAL, POUNCE } from '../content';
 import { type C, type Mood, E, INK, PI, TAU, abs, atan2, ball, clamp, cos, dk, ease, eye, flipScale, floor, form, hypot, limb, ln, lt, max, min, setTint, sh, shadow, sin, soft, star } from './util';
 import { drawBertha, drawCritic, drawTwin } from './bosses';
 
@@ -11,7 +11,7 @@ export interface Pose {
   tell: number; charge: boolean;
 }
 
-export const GAIT: Partial<Record<CritterKind, number>> = { honk: 8, seal: 6, rabbit: 6.2, mime: 3.2, bear: 7, wild: 7, snip: 12, bomb: 11, goose: 9, bertha: 4, twinA: 6, twinB: 6, critic: 3 };
+export const GAIT: Partial<Record<CritterKind, number>> = { honk: 8, seal: 6, rabbit: 6.2, mime: 3.2, bear: 7, wild: 7, snip: 12, bomb: 11, goose: 9, partyLion: 7.5, bertha: 4, twinA: 6, twinB: 6, critic: 3 };
 
 function honk(p: Pose) {
   const { c, ph } = p, w = sin(ph), up = p.tell * 5;
@@ -186,14 +186,53 @@ function goose(p: Pose) {
   sh(c, 'M-9 -8 L-11 -19 L-5 -14 L-1 -21 L3 -14 L9 -18 L7 -8 Q-1 -11 -9 -8Z', PAL.mustard, 3.2); E(c, -1, -12.4, 2, 2, PAL.tomato, 0);
   eye(c, 3, -1, 5, p.lx, p.ly, p.mood === 'open' ? 'narrow' : p.mood, false, .12, PAL.pink); ln(c, 'M-2 -3 L-6 -6 M-1 -5 L-3.5 -9', INK, 2.2);
 }
+
+/** scalloped ruff, n bumps between radius r and roughly r + d */
+const ruff = (n: number, r: number, d: number, off = 0) => {
+  const at = (i: number, q: number) => { const a = (i + off) / n * TAU; return `${(cos(a) * q).toFixed(1)} ${(sin(a) * q * .94).toFixed(1)}`; };
+  let s = `M${at(0, r)}`; for (let i = 0; i < n; i++) s += `Q${at(i + .5, r + d * 2)} ${at(i + 1, r)}`; return s + 'Z';
+};
+const MANE = ruff(10, 23, 8), MANE_IN = ruff(10, 19, 5, .5), TUFT = 'M-3 9 C-12 5 -12 -4 -7 -8 C-6 -5 -5 -4 -4 -4 C-4 -10 0 -14 4 -16 C4 -12 5 -10 6 -8 C11 -4 11 5 3 9Z', MANE_SHADE = 'M-24 -4 C-25 16 -8 27 8 24 C18 22 24 14 25 5 C14 15 -8 16 -24 -4Z';
+function partyLion(p: Pose) {
+  const { c, ph } = p, F = PAL.pink, M = '#d6337c', w = sin(ph), run = p.charge, blow = run ? 1 : p.tell;
+  const foot = (x: number, s: number, shade: boolean) => {
+    const X = run ? x + (x > 0 ? 9 : -9) : x + sin(ph + s) * 6, y = run ? -9 : -5 - max(0, cos(ph + s)) * 6;
+    limb(c, x, -20, x, -12, X, y, 9, shade ? dk(F) : F, 3.6); E(c, X + 3, y + 1.5, 7, 4.6, shade ? dk(F) : F, 3.4);
+  };
+  if (run) ln(c, 'M-42 -38 L-60 -38 M-46 -26 L-70 -26 M-42 -14 L-58 -14', PAL.cream, 3);
+  c.translate(0, -abs(w) * 2.5); c.rotate(run ? -.12 : w * .05 + p.tell * .1);
+  // tail, with a bow because it is that sort of evening
+  const ty = -50 + sin(ph * .8) * 5; limb(c, -24, -26, -44, -24, -41, ty + 8, 5, F, 3.4); c.save(); c.translate(-41, ty); c.rotate(cos(ph * .8) * .15); form(c, TUFT, M, 'M-3 9 C-12 5 -12 -4 -7 -8 C-8 2 -2 6 3 9Z', undefined, 3.8); sh(c, 'M0 10 L-8 5.5 L-8 14.5Z M0 10 L8 5.5 L8 14.5Z', PAL.mint, 2.8); c.restore();
+  foot(-12, 2, true); foot(14, 3.6, true);
+  form(c, 'M-28 -22 C-30 -38 -14 -45 2 -43 C20 -41 25 -30 23 -19 C20 -9 -4 -9 -15 -9 C-24 -10 -27 -14 -28 -22Z', F, 'M-28 -22 C-27 -14 -24 -10 -15 -9 C-4 -9 20 -9 23 -19 C14 -13 -12 -13 -22 -29 C-26 -29 -28 -26 -28 -22Z', 'M-14 -38 C-8 -41 -2 -41 3 -40 L2 -37 C-3 -38 -8 -38 -12 -35.5Z', 4.2);
+  foot(-18, 0, false); foot(8, PI, false);
+  c.translate(12, -42 + p.tell * 6 + w * 1.4); c.rotate(p.tell * .14 - w * .06);
+  form(c, MANE, M, MANE_SHADE); sh(c, MANE_IN, lt(M, .28), 0);
+  E(c, -14, -15, 6, 6, F, 3.8); E(c, -14, -15, 2.6, 2.6, M, 0); E(c, 15, -15, 5.8, 5.8, F, 3.8); E(c, 15, -15, 2.5, 2.5, M, 0);
+  ball(c, 1, 0, 17, 15.5, F, 4, false);
+  // party hat
+  c.save(); c.translate(-1, -14); c.rotate(-.16 + w * .05);
+  const hat = 'M-11.5 1 L1 -31 L12.5 1 Q0 6 -11.5 1Z';
+  sh(c, hat, PAL.sky, 0); sh(c, 'M-8.4 -7 L-5.3 -15 L6.9 -15 L9.7 -7 Q1 -3.5 -8.4 -7Z M-2.6 -22 L1 -31 L4.3 -22 Q1 -20.5 -2.6 -22Z', PAL.mustard, 0); ln(c, hat, INK, 3.8);
+  const flop = sin(ph + 1) * 1.5; star(c, 1 + flop, -33, 8.5, PAL.cream, 3, 8, .62, p.time * 1.5); c.restore();
+  E(c, 6, 7, 10.5, 7.5, PAL.cream, 3.5);
+  E(c, -8, 5, 3.6, 2.4, M, 0);
+  if (blow > .05) { // party horn: unrolls as a warning, straight out while it pounces
+    const L = 8 + blow * 24, y = 9; limb(c, 11, y, 11 + L * .5, y - 1, 11 + L, y - 2, 5.5, PAL.mint, 3);
+    for (let i = 0; i < 3; i++) if (L > 9 + i * 8) ln(c, `M${15 + i * 8} ${y - 2.5} l0 4.5`, PAL.tomato, 3);
+    if (blow < 1) { E(c, 12 + L, y - 5, 5.5, 5.5, PAL.mint, 3); E(c, 12 + L, y - 5, 1.8, 1.8, PAL.tomato, 0); }
+  } else { sh(c, 'M0 8.5 Q6 11.5 13 8 Q12 15.5 6.5 15.5 Q1 15.5 0 8.500Z', '#7a1f4c', 2.6); sh(c, 'M2.5 10 L4 13 L5.6 10.600Z M8 10.6 L9.6 13 L11 9.700Z', '#fff', 0); }
+  sh(c, 'M2 1.5 L10.5 1.5 Q10.5 7 6.2 7 Q2 7 2 1.500Z', INK, 0);
+  eye(c, -4.5, -4, 5.6, p.lx, p.ly, p.mood, p.blink, .3, F); eye(c, 10.5, -4, 5.3, p.lx, p.ly, p.mood, p.blink, -.3, F);
+}
 function sparkles(c: C, t: number, seed: number) {
   for (let i = 0; i < 4; i++) { const u = (t * .9 + i * .25 + seed) % 1, n = floor(t * .9 + i * .25 + seed), a = (n * 2.4 + i * 1.7), s = sin(u * PI); star(c, cos(a) * 34, -30 + sin(a) * 30, 9 * s, '#fffbe6', 2.4 * s, 4, .3, -PI / 2); }
 }
 
-const PAINT: Record<string, (p: Pose) => void> = { honk, seal, rabbit, mime, bear, wild, snip, bomb, goose, bertha: drawBertha, twinA: p => drawTwin(p, true), twinB: p => drawTwin(p, false), critic: drawCritic };
+const PAINT: Record<string, (p: Pose) => void> = { honk, seal, rabbit, mime, bear, wild, snip, bomb, goose, partyLion, bertha: drawBertha, twinA: p => drawTwin(p, true), twinB: p => drawTwin(p, false), critic: drawCritic };
 const BASE_R: Partial<Record<CritterKind, number>> = { bertha: 70, twinA: 44, twinB: 44, critic: 70 };
-const HEAD: Partial<Record<CritterKind, number>> = { bertha: 168, critic: 212, twinA: 122, twinB: 122, seal: 60, bear: 72, snip: 62, bomb: 62, rabbit: 72 };
-const HEADX: Partial<Record<CritterKind, number>> = { bertha: 44, seal: 20, bear: 14 };
+const HEAD: Partial<Record<CritterKind, number>> = { bertha: 168, critic: 212, twinA: 122, twinB: 122, seal: 60, bear: 72, snip: 62, bomb: 62, rabbit: 72, partyLion: 92 };
+const HEADX: Partial<Record<CritterKind, number>> = { bertha: 44, seal: 20, bear: 14, partyLion: 12 };
 
 // ---------------------------------------------------------------- walk-cycle sheets
 // The common critters appear by the dozen, so their roam cycle is baked once per size bucket (a few cells per
@@ -236,6 +275,7 @@ export function drawCritter(ctx: C, k: Critter, time: number): void {
   if (k.kind === 'rabbit' && (st === 'roam' || st === 'charge')) { const h = hopH(ph); lift += h * 24 * s; sq += h < .25 ? (.25 - h) * .9 : -.1 * h; }
   if (st === 'roam' && !boss && k.kind !== 'rabbit') sq += sin(ph * 2) * .03;
   if (st === 'charge') sq -= .06;
+  if (st === 'charge' && k.kind === 'partyLion') lift += sin(clamp(k.stateT / POUNCE) * PI) * 34 * s;
   const tiltV = sp > 5 && k.kind === 'seal' ? clamp(atan2(k.vy, abs(k.vx) + 30), -1.1, 1.1) * .62 : 0; S.rot += (tiltV - S.rot) * min(1, dt * 10);
   // look along velocity / intent
   const bt = (t * .31) % 1, blink = bt < .045 || (bt > .09 && bt < .12), fl = flipScale(S.flip);

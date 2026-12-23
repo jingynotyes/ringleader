@@ -9,6 +9,7 @@ export type CritterKind =
   | 'snip'   // scissor-crab: cuts the ribbon
   | 'bomb'   // lit juggling bomb: ring it to make it blow up in your favour
   | 'goose'  // golden goose: rare jackpot, flees
+  | 'partyLion' // secret: turns up on rare nights, pounces, pays well
   | 'bertha' | 'twinA' | 'twinB' | 'critic'; // bosses
 
 export type CritterState = 'enter' | 'roam' | 'tell' | 'charge' | 'stun';
