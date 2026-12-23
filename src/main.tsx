@@ -12,6 +12,7 @@ import './styles/inventory.css';
 import './styles/play.css';
 import './styles/worlds.css';
 import './styles/places.css';
+import './styles/board.css';
 import { App } from './ui/App';
 
 /** If the interface itself falls over, say so and offer a way back. Progress is already on disk. */

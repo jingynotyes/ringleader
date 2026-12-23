@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { partners, PROP_IDS } from '../content';
+import { partners, PLACE_IDS, PLACES, PROP_IDS } from '../content';
 import type { CritterKind, HandResult, PropId, PropShare } from '../types';
 import { circlePoly } from './math';
 import { LIGHT_R, Sim } from './sim';
@@ -116,5 +116,21 @@ describe('New surprises', () => {
     expect(landed).toEqual(['rocket', 'rocket']);
     expect(s.p.hats).toBe(hats);
     expect(b.state).toBe('stun');
+  });
+});
+
+describe('In the other worlds', () => {
+  it('only brings the surprises that make sense there', () => {
+    expect(PLACES.harbour.events).toEqual(expect.arrayContaining(['dance', 'fireworks']));
+    for (const p of PLACE_IDS) expect(PLACES[p].events).not.toContain('spotlight'); // jobs are not done with points
+    for (const e of ['dance', 'fireworks'] as const) expect(PLACES.garden.events).not.toContain(e); // too dark to see them
+  });
+  it('starts no dance on a first night that should not have one', () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const s = new Sim(config({ place: 'lake', seed }), 690, 392, quietHost());
+      s.startAct(1); s.god = true;
+      for (let t = 0; t < 20 && !s.hud.event && s.state === 'act'; t += 1 / 60) s.update(1 / 60);
+      expect(s.hud.event).not.toBe('dance');
+    }
   });
 });

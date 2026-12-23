@@ -4,6 +4,7 @@ import { BILLINGS, CHARACTERS, CRITTERS, HANDS, LOOKS, PLACES, PROPS, RIBBONS } 
 import { nextGoal, type RunResult } from '../meta/save';
 import { shareText } from '../meta/share';
 import { audio } from '../audio/audio';
+import { Placing } from './Leaderboard';
 import { LookIcon } from './Dressing';
 import { Btn, CountUp, Meter, Portrait, PropIcon, Rule, Ticket, fmt } from './bits';
 
@@ -36,7 +37,7 @@ function useShare(r: RunSummary) {
   return { text, say, manual, share, close: () => { setManual(false); setSay(''); } };
 }
 
-export function EndScreen({ summary: r, result, hidden, company, onReplay, onMenu }: { summary: RunSummary; result: RunResult; hidden: boolean; company: 'host' | 'guest' | null; onReplay: () => void; onMenu: () => void }) {
+export function EndScreen({ summary: r, result, hidden, company, onReplay, onMenu, onBoard }: { summary: RunSummary; result: RunResult; hidden: boolean; company: 'host' | 'guest' | null; onReplay: () => void; onMenu: () => void; onBoard: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const shareBtn = useRef<HTMLButtonElement>(null);
   const { text, say, manual, share, close } = useShare(r);
@@ -81,6 +82,7 @@ export function EndScreen({ summary: r, result, hidden, company, onReplay, onMen
               <p className="end-by">{CHARACTERS[r.char].name}, {r.daily ? 'daily show' : r.place ? `${PLACES[r.place].name}, ${BILLINGS[r.billing].name}` : BILLINGS[r.billing].name}{r.party ? `, ${r.party} riders` : ''}{top && <span className="stamp big">{top}</span>}</p>
               <p className={`final${r.score >= 1e6 ? ' long' : ''}`}><CountUp to={r.score} ms={1100} delay={200} /></p>
               <p className="end-tickets"><Ticket n={ticketsEarned} /> earned, {fmt(save.tickets)} in the tin</p>
+              <Placing summary={r} save={save} onOpen={onBoard} />
               {goal && <div className="goal"><p><b>{goal.label}</b><span>{goal.have >= goal.need ? 'Affordable. Visit the dressing room.' : goal.unit === 'tickets' ? `${fmt(goal.have)} of ${fmt(goal.need)} tickets` : `${goal.unit}, ${fmt(goal.have)} so far`}</span></p><Meter have={goal.have} need={goal.need} label={goal.label} /></div>}
               {caught[0] && <div className="fav"><Portrait kind={caught[0][0]} size={64} live /><p>Favourite critter: <b>{CRITTERS[caught[0][0]].name}</b><br />Caught {fmt(caught[0][1])}. They will remember this.</p></div>}
             </section>

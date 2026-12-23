@@ -42,6 +42,22 @@ Browsers connect to each other directly over WebRTC. [PeerJS](https://peerjs.com
 
 Everyone brings their own outfit and held item, and picks their own props. A crew's score earns everyone the tickets, but does not count as a personal record or feat.
 
+## Leaderboard
+
+One board for each daily show and one for the best ordinary shows ever. Players sign up from the Leaderboard screen with a stage name made from two lists of words (`src/meta/names.ts`), so there are no typed names to police. Crew shows do not count. Scores played offline are sent later. "Leave the board" deletes a player's scores.
+
+The scores live in a Cloudflare Worker with a D1 database, both in `server/`. The game finds it at the address in `src/meta/board.ts`; with no address there, the leaderboard is hidden. The server checks that scores are well formed and limits how fast they arrive, but the game runs in the player's browser, so someone determined can still send a made-up score. To remove one, delete its row from `scores` in the D1 console.
+
+To run it all locally, from `server/`:
+
+```bash
+npx wrangler d1 execute ringleader-board --local --file schema.sql
+npx wrangler dev --local --port 8787
+VITE_BOARD=http://localhost:8787 npm run dev   # in another terminal
+```
+
+`npx wrangler deploy` puts a changed server online.
+
 ## Code map
 
 - `src/content.ts`: hands, critters, props, held items, crate odds, characters, events, palette. Start here to tweak the game.
@@ -54,6 +70,7 @@ Everyone brings their own outfit and held item, and picks their own props. A cre
 - `src/art/`: every critter, character, icon and the big top, drawn in canvas code. `places.ts` has the scenery of the other worlds. `looks.ts` has the hats, coats and wheels sold in the dressing room.
 - `src/audio/`: synthesised sound effects and generative circus music.
 - `src/meta/`: save data, crates (`crate.ts`), feats, unlocks, daily show, score sharing.
+- `server/`: the leaderboard's score server.
 - `src/ui/`: React menus, HUD and end screens.
 - `tools/share-art/`: draws the link preview and app icons in `public/` from the game's art. Run `npm run dev` and open `/tools/share-art/` to redo them.
 
