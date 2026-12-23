@@ -1,0 +1,47 @@
+name: iPhone app
+
+on:
+  pull_request:
+    paths: ['ios/**', 'capacitor.config.ts', 'src/platform.ts', 'package-lock.json', 'vite.config.ts', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Builds the app without signing it, opens it in a simulated iPhone, and keeps a picture of what came up.
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run app
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Open it in a simulator
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if d['name'].startswith('iPhone') and 'Pro' in d['name']))")
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/Build/Products/Release-iphonesimulator/App.app
+          xcrun simctl launch "$id" io.github.jingynotyes.ringleader
+          sleep 25
+          xcrun simctl io "$id" screenshot launch.png
+          xcrun simctl spawn "$id" launchctl list | grep io.github.jingynotyes.ringleader
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch
+          path: launch.png
+          if-no-files-found: ignore

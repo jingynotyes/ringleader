@@ -41,7 +41,7 @@ canvas { display: block; }
 .line.ink { color: var(--ink); -webkit-text-stroke: 0; }
 .line.ink:hover { color: var(--rust); transform: none; }
 .text { font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; padding: 8px 0; }
-.text:hover { color: var(--rust); }
+.text:hover { color: var(--rust); } a.text { display: inline-block; color: inherit; }
 kbd { font: 700 .78em/1 var(--text); display: inline-block; min-width: 1.7em; padding: .3em .45em .34em; text-align: center; background: var(--cream); color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); margin: 0 2px; -webkit-text-stroke: 0; }
 
 .ticket { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; white-space: nowrap; vertical-align: middle; -webkit-text-stroke: 0; }

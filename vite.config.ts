@@ -15,10 +15,23 @@ const loneHead = (): Plugin => ({
   },
 });
 
+/** The iPhone app draws behind the notch, and has no use for link previews or browser icons. */
+const appHead = (): Plugin => ({
+  name: 'app-head',
+  transformIndexHtml: {
+    order: 'pre',
+    handler: (html) => html
+      .replace('user-scalable=no', 'user-scalable=no, viewport-fit=cover')
+      .replace(/<link rel="(?:canonical|icon|apple-touch-icon|manifest)"[^>]*>\n/g, '')
+      .replace(/<meta (?:property="og:|name="twitter:|name="claude:)[^>]*>\n/g, ''),
+  },
+});
+
+// `vite build --mode app` makes the copy that goes inside the iPhone app (`npm run app`).
 // `vite build --mode single` inlines everything into one shareable HTML file.
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [react(), ...(mode === 'single' ? [loneHead(), viteSingleFile()] : [])],
-  publicDir: mode === 'single' ? false : 'public',
-  build: { outDir: mode === 'single' ? 'dist-single' : 'dist' },
+  plugins: [react(), ...(mode === 'single' ? [loneHead(), viteSingleFile()] : []), ...(mode === 'app' ? [appHead()] : [])],
+  publicDir: mode === 'single' || mode === 'app' ? false : 'public',
+  build: { outDir: mode === 'single' ? 'dist-single' : mode === 'app' ? 'dist-app' : 'dist' },
 }));

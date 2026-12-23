@@ -73,6 +73,9 @@ const icon = (size: number, fill: number, solid: boolean) => (c: C) => {
   const s = size * fill; c.translate((size - s) / 2, (size - s) / 2); drawEmblem(c, s, 0);
 };
 
+/** The app's launch screen. Phones crop the sides, so the emblem keeps to the middle. */
+const splash = (c: C) => { c.fillStyle = PAL.ink; c.fillRect(0, 0, 1366, 1366); c.translate(533, 533); drawEmblem(c, 300, 0); };
+
 // The preview is a JPEG because some chat apps skip preview images over about 600 KB.
 const FILES: [name: string, w: number, h: number, draw: (c: C) => void][] = [
   ['preview.jpg', 1200, 630, preview],
@@ -82,6 +85,9 @@ const FILES: [name: string, w: number, h: number, draw: (c: C) => void][] = [
   ['icon-192.png', 192, 192, icon(192, .97, false)],
   ['icon-512.png', 512, 512, icon(512, .97, false)],
   ['icon-maskable-512.png', 512, 512, icon(512, .76, true)],
+  // for the iPhone app: these two go into ios/App/App/Assets.xcassets
+  ['AppIcon-512@2x.png', 1024, 1024, icon(1024, .9, true)],
+  ['splash.png', 1366, 1366, splash],
 ];
 
 await Promise.all([document.fonts.load('100px Ultra'), document.fonts.load("700 40px 'Barlow Condensed'")]);

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Action, Settings } from '../types';
 import { DEFAULT_SETTINGS, canStore, exportCode, importCode, resetSave } from '../meta/save';
 import { audio } from '../audio/audio';
+import { APP, PRIVACY } from '../platform';
 import { Btn, keyName } from './bits';
 
 const ACTIONS: [Action, string][] = [['up', 'Up'], ['left', 'Left'], ['down', 'Down'], ['right', 'Right'], ['dash', 'Dash'], ['pause', 'Pause']];
@@ -31,10 +32,10 @@ function Progress() {
   return (
     <section className="progress">
       <h3>Your progress</h3>
-      <p>{canStore ? 'Saves by itself in this browser. To play somewhere else, take a save code with you.' : 'This browser is blocking saves. Copy a save code before you leave.'}</p>
+      <p>{canStore ? `Saves by itself ${APP ? 'on this phone' : 'in this browser'}. To play somewhere else, take a save code with you.` : 'This browser is blocking saves. Copy a save code before you leave.'}</p>
       <div className="row">
         <Btn className="slab small" onClick={copy}>Copy save code</Btn>
-        <Btn className="slab small alt" onClick={file}>Download save</Btn>
+        {!APP && <Btn className="slab small alt" onClick={file}>Download save</Btn>}
         <Btn className="text" onClick={() => { setOpen(!open); setSay(''); }} aria-expanded={open}>Load a save</Btn>
       </div>
       {open && <div className="load">
@@ -43,9 +44,10 @@ function Progress() {
           <Btn className="slab small" disabled={!text.trim()} onClick={() => load(text)}>Load it</Btn>
           <label className="text pick">Or pick a save file<input type="file" accept=".txt,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(load, () => setSay('Could not read that file.')); e.target.value = ''; }} /></label>
         </div>
-        <p className="hint">Loading replaces the progress in this browser.</p>
+        <p className="hint">Loading replaces the progress {APP ? 'on this phone' : 'in this browser'}.</p>
       </div>}
       <p className="hint" role="status">{say}</p>
+      <a className="text" href={PRIVACY} target="_blank" rel="noopener">Privacy policy</a>
     </section>
   );
 }
@@ -96,7 +98,7 @@ export function SettingsPanel({ settings: s, onChange }: { settings: Settings; o
         {slider('sfx', 'Sound')}
         {toggle('Screen shake', 'For when things land hard.', s.shake, () => set({ shake: !s.shake }))}
         {toggle('Reduced effects', 'Less confetti, less motion.', s.reducedFx, () => set({ reducedFx: !s.reducedFx }))}
-        {document.fullscreenEnabled && toggle('Fullscreen', 'The only way to see a circus.', full, () => { void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); })}
+        {!APP && document.fullscreenEnabled && toggle('Fullscreen', 'The only way to see a circus.', full, () => { void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); })}
       </section>
       <section>
         <div className="keys">
