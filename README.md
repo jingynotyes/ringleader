@@ -68,6 +68,22 @@ VITE_BOARD=http://localhost:8787 npm run dev   # in another terminal
 
 `npx wrangler deploy` puts a changed server online.
 
+## iPhone app
+
+`ios/` is an Xcode project made with [Capacitor](https://capacitorjs.com). It carries a copy of the game inside the app, so it opens without a connection. It needs a Mac with [Xcode 27](https://developer.apple.com/xcode/) and [Node 24](https://nodejs.org) or later.
+
+```bash
+npm install
+npm run app        # builds the game and copies it into the app
+npx cap open ios   # opens Xcode
+```
+
+In Xcode, choose the App target, then Signing & Capabilities, and pick your team. Then choose your iPhone at the top and press Run. Run `npm run app` again after every change to the game: the app does not update itself from the website.
+
+To send it to Apple, choose "Any iOS Device" at the top, then Product > Archive, then Distribute App. Raise the build number (`CURRENT_PROJECT_VERSION`) for each upload.
+
+`src/platform.ts` holds what differs between the app and the website. The privacy policy is `public/privacy.html`; keep it true when the game starts sending or storing anything new.
+
 ## Code map
 
 - `src/content.ts`: hands, critters, props, held items, crate odds, characters, events, palette. Start here to tweak the game.

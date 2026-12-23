@@ -3,6 +3,7 @@ import {
 } from '../art';
 import { audio } from '../audio/audio';
 import { CRITTERS, HANDS, PAL, RIBBONS } from '../content';
+import { buzz, insets } from '../platform';
 import type { EngineApi, EngineEvent, HudState, Phase, PropId, RunConfig, RunSave, Settings, Sfx } from '../types';
 import { Bot } from './bot';
 import { NEST } from './errand';
@@ -251,6 +252,7 @@ export class Engine implements EngineApi {
         const big = clamp(r.mult / 14, 0, 1);
         shake(0.12 + big * 0.5 + (r.hitBoss ? 0.25 : 0));
         punch(0.012 + big * 0.045);
+        if (live() && mine() && this.settings.shake && (r.perfect || r.mult >= 7)) buzz('light');
         if (solo()) { this.stop = Math.max(this.stop, 0.03 + big * 0.07); if (r.mult >= 7 || r.count >= 6) this.slow = Math.max(this.slow, 0.18 + big * 0.35); }
         // the bigger the hand itself, the bigger the thank you
         const worth = HANDS[r.hand].mult, { rx, ry } = this.sim;
@@ -264,7 +266,7 @@ export class Engine implements EngineApi {
         this.fx.stars(x, y - 40, 10, PAL.tomato); this.fx.puffs(x, y, 10);
         if (!mine()) return;
         shake(0.7); if (solo()) this.stop = 0.13; this.flash = this.settings.reducedFx ? 0.12 : 0.4; this.flashC = PAL.tomato;
-        if (this.settings.shake && navigator.vibrate) navigator.vibrate(60);
+        if (this.settings.shake) buzz('hard');
       },
       cut: (pts) => this.fx.cut(pts, colors()),
       boom: (x, y, r, good) => {
@@ -388,9 +390,12 @@ export class Engine implements EngineApi {
   private fit() {
     const portrait = this.H > this.W;
     const short = this.H < 480;
-    const top = portrait ? 112 : short ? 40 : 66, bot = portrait ? 84 : short ? 14 : 50;
+    // the HUD already keeps these margins, so only a deeper notch or home bar takes more room
+    const safe = insets(), more = (inset: number, had: number) => Math.max(0, inset - had);
+    const top = (portrait ? 112 : short ? 40 : 66) + more(safe.top, 14), bot = (portrait ? 84 : short ? 14 : 50) + more(safe.bottom, 14);
+    const wide = this.W - 2 * more(Math.max(safe.left, safe.right), 18);
     const { rx, ry } = this.sim;
-    this.sc = Math.max(0.05, Math.min(this.W / (rx * 2 + (portrait ? 36 : 130)), (this.H - top - bot) / (ry * 2 + 70)));
+    this.sc = Math.max(0.05, Math.min(wide / (rx * 2 + (portrait ? 36 : 130)), (this.H - top - bot) / (ry * 2 + 70)));
     this.oy = (top - bot) / 2;
   }
 

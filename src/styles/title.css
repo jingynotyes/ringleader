@@ -9,7 +9,7 @@
 
 .title-name { position: relative; margin-top: 30px; text-align: center; }
 .lockup { display: inline-flex; font: 400 var(--fs, 13.600vw)/.86 var(--display); }
-.title-name .lockup { --fs: min(11.700vw, 34vh); }
+.title-name .lockup { --fs: min(11.700vw, (100vw - var(--l) - var(--r)) * .122, 34vh); }
 .lockup-word { display: inline-flex; }
 .lockup-letter { display: inline-block; transform-origin: 50% 0; transform: scaleY(calc(.92 + .5 * var(--whole))); }
 .lockup-letter i { display: inline-block; font-style: normal; color: var(--cream); animation: hang .6s calc(var(--i) * 34ms) var(--pop) backwards; transform-origin: 50% 0;
@@ -86,7 +86,7 @@
 }
 @media (max-height: 520px) {
   .title-name { margin-top: 18px; }
-  .title-name .lockup { --fs: min(11.700vw, 27vh); }
+  .title-name .lockup { --fs: min(11.700vw, (100vw - var(--l) - var(--r)) * .122, 27vh); }
   .title-crest canvas { width: 58px !important; height: 58px !important; }
   .title-crest { margin-top: -6px; }
   .title-crest p { font-size: 19px; }
