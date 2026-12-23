@@ -141,6 +141,8 @@ async function leaveBy(path: '/logout' | '/forget'): Promise<void> {
     setSave((s) => ({ ...s, rider: null }));
   });
 }
+/** Tells whoever runs the game that a name is offensive. */
+export const report = (name: string) => post('/report', { name });
 export const logOut = () => leaveBy('/logout');
 /** Deletes the account and every score in it. */
 export const deleteAccount = () => leaveBy('/forget');

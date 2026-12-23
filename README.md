@@ -46,7 +46,15 @@ Everyone brings their own outfit and held item, and picks their own props. A cre
 
 One board for each daily show and one for the best ordinary shows ever. To be on it, players create an account with a username and password; no email is asked for. An account works on any device, but it only holds leaderboard scores, not tickets or unlocks. "Delete account" removes it and its scores. Crew shows and worlds do not count. Scores played offline are sent later.
 
-The server refuses vulgar usernames and slurs, including ones disguised with numbers, gaps, repeated, swapped or reversed letters (`server/filter.ts`, words in `server/blocked.ts`). It is strict, and no filter is perfect: to deal with a name that slips through, change it in the D1 console.
+The server refuses vulgar usernames and slurs, including ones disguised with numbers, gaps, repeated, swapped or reversed letters (`server/filter.ts`, words in `server/blocked.ts`). It is strict, but no filter is perfect, so players can report a name with the flag beside it. In the D1 console:
+
+```sql
+SELECT name, times, datetime(last / 1000, 'unixepoch') FROM reports ORDER BY times DESC;  -- what was reported
+INSERT INTO banned (handle) VALUES ('thename');  -- block it: small letters, no underscores
+DELETE FROM reports WHERE handle = 'thename';    -- dealt with
+```
+
+Blocking a name hides that account and its scores, stops it from posting or renaming, and keeps anyone else from taking the name.
 
 The scores live in a Cloudflare Worker with a D1 database, both in `server/`. The game finds it at the address in `src/meta/board.ts`; with no address there, the leaderboard is hidden. The server checks that scores are well formed and limits how fast they arrive, but the game runs in the player's browser, so someone determined can still send a made-up score. To remove one, delete its row from `scores` in the D1 console.
 
