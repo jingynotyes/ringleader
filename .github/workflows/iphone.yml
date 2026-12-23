@@ -15,7 +15,8 @@ concurrency:
 jobs:
   # Builds the app without signing it, opens it in a simulated iPhone, and keeps a picture of what came up.
   build:
-    runs-on: xcode-27
+    # Machines with Xcode 27 are often all taken, and a job that waits 15 minutes for one is cancelled.
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
