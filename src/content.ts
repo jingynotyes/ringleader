@@ -189,8 +189,36 @@ export const CRATE_PRICE = 25;
 /** Chance of each rarity, in percent, while there is still something of that rarity to win. */
 export const CRATE_ODDS: Record<Rarity, number> = { common: 70, rare: 25, legendary: 5 };
 
+/** Props that make each other better. Draft cards point out the ones you already have. */
+const SPECIES_PROPS: PropId[] = ['carrot', 'fishBucket', 'pieTin', 'honeyPot', 'invisibleBox'];
+const PAIRS: [PropId, PropId[]][] = [
+  ['cattleCall', [...SPECIES_PROPS, 'starTreatment', 'typecast', 'wildCard']],
+  ['starTreatment', [...SPECIES_PROPS, 'typecast', 'wildCard']],
+  ['typecast', SPECIES_PROPS],
+  ['mixedNuts', ['openAuditions', 'longParade', 'wildCard', 'magnetFinish', 'longRibbon']],
+  ['longParade', ['openAuditions', 'wildCard', 'magnetFinish', 'longRibbon']],
+  ['noNet', ['closeShave', 'excuseMe', 'whistle']],
+  ['excuseMe', ['closeShave', 'whistle', 'dashRing']],
+  ['dashRing', ['whistle', 'hatTrick']],
+  ['soreLoser', ['freshHat']],
+  ['peanutGallery', ['shortSpan', 'clownCar', 'crowdPleaser', 'twinBilling', 'tightTurns']],
+  ['shortSpan', ['clownCar', 'crowdPleaser', 'twinBilling', 'tightTurns']],
+  ['clownCar', ['bigTips', 'tightTurns']],
+  ['perfectionist', ['tightTurns', 'doubleFeature']],
+  ['hatTrick', ['encoreEcho', 'understudy', 'doubleFeature']],
+  ['encoreEcho', ['blackTent', 'mobius']],
+  ['mobius', ['longRibbon', 'blackTent']],
+  ['staticRibbon', ['longRibbon']],
+];
+/** Which of the props in `bag` this one works well with. */
+export const partners = (id: PropId, bag: PropId[]): PropId[] =>
+  [...new Set(bag)].filter((o) => o !== id && PAIRS.some(([a, list]) => (a === id && list.includes(o)) || (a === o && list.includes(id))));
+
 export const EVENTS: Record<EventId, { name: string; blurb: string }> = {
   stampede: { name: 'Stampede!', blurb: 'One species. All of them.' },
+  dance: { name: 'Dance Circle!', blurb: 'Ride round the lot of them.' },
+  spotlight: { name: 'Follow Spot!', blurb: 'Rings in the light score double.' },
+  fireworks: { name: 'Fireworks!', blurb: 'They stun the critters, not you.' },
   lightsOut: { name: 'Lights Out!', blurb: 'Someone forgot the electric bill.' },
   goose: { name: 'Golden Goose!', blurb: 'Ring it before it leaves.' },
   cannons: { name: 'Cannon Salute!', blurb: 'Stay out of the circles.' },

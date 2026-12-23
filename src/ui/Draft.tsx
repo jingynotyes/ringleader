@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { DraftOption, PropId } from '../types';
-import { PROPS } from '../content';
+import { PROPS, partners } from '../content';
 import { audio } from '../audio/audio';
 import { Btn, PropIcon, calm } from './bits';
 
 const RARITY = { common: 'Common', rare: 'Rare', legendary: 'Legendary' } as const;
 
-export function Draft({ options, rerolls, company, onPick, onReroll }: { options: DraftOption[]; rerolls: number; company: boolean; onPick: (id: PropId) => void; onReroll: () => void }) {
+export function Draft({ options, bag, rerolls, company, onPick, onReroll }: { options: DraftOption[]; bag: PropId[]; rerolls: number; company: boolean; onPick: (id: PropId) => void; onReroll: () => void }) {
   const [chosen, setChosen] = useState<PropId | null>(null);
   const born = useRef(performance.now());
   const row = useRef<HTMLDivElement>(null);
@@ -50,12 +50,13 @@ export function Draft({ options, rerolls, company, onPick, onReroll }: { options
       {chosen && company && <p className="draft-wait" role="status">Waiting for your friends to pick</p>}
       <div className="deal" ref={row}>
         {options.map((o, i) => {
-          const p = PROPS[o.id];
+          const p = PROPS[o.id], pals = partners(o.id, bag);
           return (
             <Btn key={o.id} sound="none" className={`card r-${p.rarity}${chosen === o.id ? ' chosen' : ''}`} style={{ '--i': i, '--n': i - (options.length - 1) / 2 } as CSSProperties} onClick={() => pick(o.id)}
-              aria-label={`${p.name}, ${RARITY[p.rarity]}. ${p.desc}`}>
+              aria-label={`${p.name}, ${RARITY[p.rarity]}. ${p.desc}${pals.length ? ` Works with your ${pals.map((q) => PROPS[q].name).join(', ')}.` : ''}`}>
               <span className="card-in">
-                <span className="card-art"><PropIcon id={o.id} size={132} /></span>
+                <span className="card-art"><PropIcon id={o.id} size={132} />
+                  {pals.length > 0 && <span className="pals"><b>Works with</b>{pals.slice(0, 3).map((q) => <PropIcon key={q} id={q} size={30} />)}</span>}</span>
                 <span className="card-text">
                   <strong>{p.name}</strong>
                   <span className="card-desc">{p.desc}</span>

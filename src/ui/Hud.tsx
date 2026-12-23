@@ -33,7 +33,10 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
     const announce = (n: Omit<Note, 'key'>, ms: number) => { setNote({ ...n, key: ++key }); after('note', ms, () => setNote(null)); };
     const off = engine.on((e) => {
       switch (e.type) {
-        case 'hand': setHand({ key: ++key, r: e.result }); after('hand', 1150 + Math.min(500, HANDS[e.result.hand].mult * 25), () => setHand(null)); break;
+        case 'hand': setHand({ key: ++key, r: e.result }); after('hand', handTime(e.result), () => setHand(null));
+          // the props that did something jump
+          if (!calm()) for (const { id } of e.result.added) root.current?.querySelector(`[data-prop=${id}]`)?.animate([{ transform: 'translateY(-15px) scale(1.25) rotate(-8deg)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+          break;
         case 'actStart':
           setIntro({ key: ++key, act: e.act, name: e.name, boss: e.boss, line: e.bossLine }); setNote(null); setHand(null); setCoach(null);
           after('intro', e.boss ? 2300 : 1650, () => setIntro(null)); break;
@@ -123,7 +126,7 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
           onPointerEnter={() => setTip('held')} onPointerLeave={() => setTip(null)}><HeldIcon id={carry.item.id} size={32} /></button>}
         {owned.map((id) => {
           const n = props.filter((p) => p === id).length;
-          return <button type="button" key={id} tabIndex={-1} className={`hud-prop r-${PROPS[id].rarity}`} aria-label={`${PROPS[id].name}. ${PROPS[id].desc}`}
+          return <button type="button" key={id} data-prop={id} tabIndex={-1} className={`hud-prop r-${PROPS[id].rarity}`} aria-label={`${PROPS[id].name}. ${PROPS[id].desc}`}
             onPointerEnter={() => setTip(id)} onPointerLeave={() => setTip(null)}>
             <PropIcon id={id} size={32} />{n > 1 && <b>{n}</b>}{tally[id] && <i>{tally[id]}</i>}
           </button>;
@@ -166,6 +169,15 @@ const Striker = memo(function Striker() {
 const tier = (m: number) => (m <= 0 ? 0 : m < 2 ? 1 : m < 5 ? 2 : m < 8 ? 3 : m < 14 ? 4 : 5);
 const multText = (m: number) => (Number.isInteger(m) ? fmt(m) : m.toFixed(1));
 
+/** How long the banner stays up: longer for better hands, and when there is more to read. */
+const handTime = (r: HandResult) => 1150 + Math.min(500, HANDS[r.hand].mult * 25) + Math.min(700, r.added.length * 175);
+const MOST = 5;
+/** The first few shares in order. When some have to go, what multiplied the score stays. */
+const shown = (r: HandResult) => {
+  if (r.added.length <= MOST) return r.added;
+  const keep = new Set([...r.added].sort((a, b) => Number(b.to === 'mult') - Number(a.to === 'mult')).slice(0, MOST - 1));
+  return r.added.filter((a) => keep.has(a));
+};
 const HandBanner = memo(function HandBanner({ r }: { r: HandResult }) {
   const total = useRef<HTMLElement>(null), chips = useRef<HTMLElement>(null), mult = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -189,11 +201,15 @@ const HandBanner = memo(function HandBanner({ r }: { r: HandResult }) {
   }, [r]);
   const flair = [r.hitBoss && 'Direct hit', r.perfect && 'Perfect ring'].filter(Boolean).join(', ');
   return (
-    <div className={`hand t${tier(HANDS[r.hand].mult)}`}>
+    <div className={`hand t${tier(HANDS[r.hand].mult)}`} style={{ animationDelay: `0s, ${handTime(r) - 210}ms` }}>
       <h2>{r.name}</h2>
       {r.hand === 'empty' ? <p className="cough">(someone coughs)</p> : <div className="sum">
         <b className="chips" ref={chips}>0</b><i>×</i><b className="mult" ref={mult}>0</b><b className="total" ref={total}>0</b>
       </div>}
+      {r.added.length > 0 && <p className="shares">
+        {shown(r).map((a, i) => <span key={i} className={`to-${a.to}`} style={{ animationDelay: `${90 + i * 60}ms` }}><PropIcon id={a.id} size={26} />{a.text}</span>)}
+        {r.added.length > MOST && <span className="more">{r.added.length - MOST + 1} more</span>}
+      </p>}
       {flair && r.hand !== 'empty' && <p className="flair">{flair}</p>}
     </div>
   );

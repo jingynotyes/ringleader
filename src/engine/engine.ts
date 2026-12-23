@@ -2,17 +2,19 @@ import {
   drawArena, drawBalloon, drawBanana, drawBlackTent, drawCannonball, drawCritter, drawInk, drawPlayer, drawRibbon, drawSplat, drawTicket, drawTomato, resetArt,
 } from '../art';
 import { audio } from '../audio/audio';
-import { CRITTERS, PAL, RIBBONS } from '../content';
+import { CRITTERS, HANDS, PAL, RIBBONS } from '../content';
 import type { EngineApi, EngineEvent, HudState, Phase, PropId, RunConfig, RunSave, Settings, Sfx } from '../types';
 import { Bot } from './bot';
 import { Fx } from './fx';
 import { Input } from './input';
 import { clamp, dist, lerp, TAU } from './math';
-import { FUSE, Sim, type Host, type Rider } from './sim';
+import { FUSE, LIGHT_R, Sim, type Host, type Rider } from './sim';
 import { broadcast, CUES, isProp, Mirror, readStep, snapshot, type Cue, type GuestMsg, type HostMsg, type Wire } from './wire';
 
 const BALLOON = [PAL.tomato, PAL.mustard, PAL.mint, PAL.pink, PAL.sky];
 const HOOK_TIME = 2.2;
+/** what the crowd shouts at a combo of 5, 10, 15 and 20 */
+const STREAK = ['On a roll!', 'Showstopper!', 'Unstoppable!', 'Greatest show on earth!'];
 /** seconds between pictures of the show sent to guests */
 const SNAP_EVERY = 0.04;
 
@@ -56,6 +58,7 @@ export class Engine implements EngineApi {
     this.input = new Input(canvas, () => this.dash(), () => (this.phase === 'playing' ? this.pause() : undefined), () => { if (!this.wire || document.hidden) this.pause(); });
     this.applySettings(settings);
     this.fx.onPop = (n) => { if (this.phase !== 'attract') audio.play('catch', n); };
+    this.fx.onBurst = () => { if (this.phase !== 'attract') audio.play('firework'); };
     window.addEventListener('resize', this.resize);
     document.addEventListener('visibilitychange', this.hush);
     canvas.addEventListener('contextlost', this.lost);
@@ -245,6 +248,10 @@ export class Engine implements EngineApi {
         shake(0.12 + big * 0.5 + (r.hitBoss ? 0.25 : 0));
         this.punch = Math.max(this.punch, 0.012 + big * 0.045);
         if (solo()) { this.stop = Math.max(this.stop, 0.03 + big * 0.07); if (r.mult >= 7 || r.count >= 6) this.slow = Math.max(this.slow, 0.18 + big * 0.35); }
+        // the bigger the hand itself, the bigger the thank you
+        const worth = HANDS[r.hand].mult, { rx, ry } = this.sim;
+        if (worth >= 7) this.fx.roses(6 + worth, rx, ry, cx, cy);
+        if (worth >= 14) this.fx.salute(worth >= 20 ? 8 : 4, rx, ry);
         if (r.mult >= 14 && !this.settings.reducedFx) { this.flash = 0.45; this.flashC = PAL.cream; }
       },
       caught: (b, cx, cy) => this.fx.caught(b, cx, cy),
@@ -262,6 +269,7 @@ export class Engine implements EngineApi {
       },
       splat: (x, y, type) => {
         if (type === 'cannon') { this.fx.shock(x, y, 85, PAL.cream, 0.35, 18); this.fx.puffs(x, y, 12, PAL.cream, 240); shake(0.28); }
+        else if (type === 'rocket') { this.fx.burst(x, y, undefined, 0.9); this.fx.stars(x, y, 5, PAL.butter, 260); shake(0.16); }
         else { this.fx.splat(x, y, type); this.fx.puffs(x, y, 6, type === 'ink' ? PAL.ink : PAL.tomato, 200); }
       },
       pop: (x, y, n) => {
@@ -274,12 +282,20 @@ export class Engine implements EngineApi {
       puff: (x, y) => this.fx.puffs(x, y, 12),
       bossDown: (bs) => {
         for (const b of bs) { this.fx.caught([b], b.x, b.y - 10); this.fx.confetti(b.x, b.y, 110, 900); this.fx.stars(b.x, b.y, 24, PAL.mustard, 700); this.fx.shock(b.x, b.y, 420, PAL.mustard, 0.8, 50); }
+        this.fx.salute(12, this.sim.rx, this.sim.ry, 1.2); this.fx.roses(26, this.sim.rx, this.sim.ry, 0, 0);
         shake(1); if (solo()) { this.slow = 1.1; this.stop = 0.2; } this.flash = this.settings.reducedFx ? 0.15 : 0.7; this.flashC = PAL.cream;
       },
       clear: (bs) => {
         for (const b of bs) { this.fx.puffs(b.x, b.y, 4); this.fx.confetti(b.x, b.y, 5, 260); }
         this.fx.confetti(this.sim.p.x, this.sim.p.y, 50, 700); this.fx.shock(this.sim.p.x, this.sim.p.y, 700, PAL.butter, 0.7, 24);
         if (solo()) this.slow = Math.max(this.slow, 0.45);
+      },
+      streak: (x, y, n) => {
+        const i = n / 5 - 1;
+        this.fx.label(x, y - 150, STREAK[i], 44 + i * 8, i ? PAL.tomato : PAL.mustard, 1.5);
+        this.fx.shock(x, y, 260 + i * 90, PAL.mustard, 0.55, 30); this.fx.confetti(x, y, 24 + i * 14, 620);
+        if (mine()) { if (live()) audio.play('fanfare', i); shake(0.25 + i * 0.1); this.punch = Math.max(this.punch, 0.03); }
+        if (i) this.fx.salute(i * 3, this.sim.rx, this.sim.ry);
       },
     };
   }
@@ -422,6 +438,7 @@ export class Engine implements EngineApi {
       else for (let i = 0; i < n; i++) s.update(dt / n);
       this.trailT -= dt;
       if (s.p.dashT > 0 && this.trailT <= 0) { this.trailT = 0.016; this.fx.add('streak', s.p.x + (Math.random() - 0.5) * 30, s.p.y - Math.random() * 60, 60, 0.3, 14, PAL.cream, 0, s.p.angle + Math.PI); }
+      this.sparkle(dt);
       if (s.slip > 0 && Math.random() < 0.3) this.fx.puffs(s.p.x, s.p.y, 1);
     }
     this.fx.update(this.stop > 0 ? real * 0.3 : dt);
@@ -448,6 +465,41 @@ export class Engine implements EngineApi {
     }
   }
   private hooked = false;
+  private glow = 0;
+  private light = { x: 0, y: 0 };
+
+  /** A long combo sets the ribbon alight, and dancers bring their own music. */
+  private sparkle(dt: number) {
+    if (this.settings.reducedFx) return;
+    const s = this.sim;
+    for (const r of s.riders) {
+      const heat = clamp((r.hud.combo - 4) / 8, 0, 1), pts = r.ribbon.pts;
+      if (!heat || r.gone || r.p.dead) continue;
+      // `heat` flames for every bit of time, wherever along the ribbon they land
+      for (let n = dt * (30 + heat * 80); n > Math.random(); n--) {
+        const q = pts.length > 2 && Math.random() < 0.75 ? pts[Math.floor(Math.random() * pts.length)] : r.p;
+        this.fx.add('flame', q.x + (Math.random() - 0.5) * 10, q.y, 60, 0.55, 11 + heat * 8, [PAL.mustard, PAL.tomato, PAL.butter][Math.floor(Math.random() * 3)], -170, -Math.PI / 2);
+      }
+    }
+    if (s.hud.event === 'dance' && s.beasts.length && Math.random() < dt * 7) {
+      const b = s.beasts[Math.floor(Math.random() * s.beasts.length)];
+      this.fx.add('note', b.x, b.y - b.r * 1.8, 60, 1.1, 1, [PAL.mint, PAL.pink, PAL.butter, PAL.sky][b.id % 4], -40, -Math.PI / 2 + (Math.random() - 0.5));
+    }
+  }
+  /** The follow spot: a beam from the rig, and a dimmer house around it. */
+  private limelight(ctx: CanvasRenderingContext2D, vw: number, vh: number, t: number) {
+    const s = this.sim, l = s.limelight, k = this.glow;
+    if (l) this.light = l;
+    if (k < 0.02) return;
+    const { x, y } = this.light, r = LIGHT_R * (0.7 + k * 0.3);
+    ctx.globalAlpha = k * 0.42; ctx.fillStyle = PAL.ink;
+    ctx.beginPath(); ctx.rect(-vw, -vh, vw * 2, vh * 2); ctx.ellipse(x, y, r, r, 0, 0, TAU, true); ctx.fill();
+    ctx.globalAlpha = k * 0.13; ctx.fillStyle = PAL.butter;
+    ctx.beginPath(); ctx.moveTo(x * 0.3 - 16, -vh); ctx.lineTo(x * 0.3 + 16, -vh); ctx.lineTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = k * 0.2; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    ctx.globalAlpha = k; ctx.strokeStyle = PAL.mustard; ctx.lineWidth = 6; ctx.setLineDash([18, 14]); ctx.lineDashOffset = -t * 50;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
 
   private toScreen(x: number, y: number) {
     const k = this.sc * this.zoom;
@@ -476,6 +528,8 @@ export class Engine implements EngineApi {
     }
     for (const o of s.holes) { const g = Math.min(1, o.t * 5, (o.dur - o.t) * 3); drawBlackTent(ctx, o.x, o.y, 70 * g, t); }
     for (const b of s.bananas) if (b.t > 0) drawBanana(ctx, b.x, b.y - Math.max(0, 0.4 - b.t) * 500, b.rot, 1);
+    this.glow = lerp(this.glow, s.limelight ? 1 : 0, 0.09);
+    this.limelight(ctx, vw, vh, t);
     this.telegraphs(ctx, t);
     fx.under(ctx, t);
 
@@ -517,6 +571,12 @@ export class Engine implements EngineApi {
     for (const o of s.shots) {
       const u = o.t / o.dur, x = lerp(o.fx, o.x, u), y = lerp(o.fy, o.y, u), hgt = Math.sin(u * Math.PI) * 190 + (1 - u) * 60;
       if (o.type === 'cannon') drawCannonball(ctx, x, y, hgt, 1.1);
+      else if (o.type === 'rocket') {
+        ctx.save(); ctx.translate(x, y - hgt); ctx.rotate(Math.atan2(o.y - o.fy - Math.cos(u * Math.PI) * 600, o.x - o.fx)); ctx.lineJoin = 'round';
+        ctx.fillStyle = PAL.mint; ctx.strokeStyle = PAL.ink; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(8, -8); ctx.lineTo(-13, -8); ctx.lineTo(-13, 8); ctx.lineTo(8, 8); ctx.closePath(); ctx.stroke(); ctx.fill();
+        ctx.fillStyle = PAL.tomato; ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(8, -8); ctx.lineTo(8, 8); ctx.closePath(); ctx.fill(); ctx.restore();
+        if (!this.fx.reduced && this.phase !== 'paused') this.fx.add('flame', x, y - hgt, 50, 0.3, 8, PAL.mustard);
+      }
       else if (o.type === 'tomato') drawTomato(ctx, x, y - hgt, t * 9 + o.x, 1.15);
       else drawInk(ctx, x, y - hgt, Math.atan2(o.y - o.fy, o.x - o.fx), 1.1);
     }
@@ -555,7 +615,7 @@ export class Engine implements EngineApi {
   private telegraphs(ctx: CanvasRenderingContext2D, t: number) {
     const s = this.sim;
     for (const o of s.shots) {
-      const u = o.t / o.dur, c = o.type === 'ink' ? PAL.ink : PAL.tomato;
+      const u = o.t / o.dur, c = o.type === 'ink' ? PAL.ink : o.type === 'rocket' ? PAL.mint : PAL.tomato;
       ctx.globalAlpha = 0.28 + u * 0.3; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * u, 0, TAU); ctx.fill();
       ctx.globalAlpha = 1; ctx.strokeStyle = PAL.cream; ctx.lineWidth = 4; ctx.setLineDash([13, 9]); ctx.lineDashOffset = -t * 40;
       ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, TAU); ctx.stroke(); ctx.setLineDash([]);

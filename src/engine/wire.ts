@@ -7,7 +7,7 @@ import type { Beast, Host, Rider, Ribbon, Sim, Step } from './sim';
 
 /** Things the show does to the screen and speakers, by name and whose they are, so that guests can do them too. */
 export type Cue = [name: keyof Host, args: unknown[], seat: number];
-export const CUES: ReadonlySet<string> = new Set<keyof Host>(['emit', 'sfx', 'ring', 'caught', 'hurt', 'cut', 'boom', 'splat', 'pop', 'text', 'dashed', 'puff', 'bossDown', 'clear']);
+export const CUES: ReadonlySet<string> = new Set<keyof Host>(['emit', 'sfx', 'ring', 'caught', 'hurt', 'cut', 'boom', 'splat', 'pop', 'text', 'dashed', 'puff', 'bossDown', 'clear', 'streak']);
 
 export type HostMsg =
   | { t: 'start'; cfg: RunConfig; stage: [number, number]; seat: number }

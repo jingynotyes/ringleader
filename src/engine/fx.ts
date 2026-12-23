@@ -4,25 +4,29 @@ import type { HandResult, HatId } from '../types';
 import type { Beast } from './sim';
 import { clamp, polyInfo, TAU, type Pt } from './math';
 
-type Kind = 'conf' | 'puff' | 'star' | 'streak' | 'hat' | 'ticket';
+type Kind = 'spark' | 'flame' | 'note' | 'rose' | 'conf' | 'puff' | 'star' | 'streak' | 'hat' | 'ticket';
 interface Part { k: Kind; x: number; y: number; vx: number; vy: number; rot: number; vr: number; t: number; life: number; s: number; c: string; g: number; hat?: HatId }
 interface Label { x: number; y: number; s: string; t: number; life: number; size: number; c: string }
 interface Shock { x: number; y: number; r: number; t: number; life: number; c: string; w: number }
 interface Cinch { pts: Pt[]; cx: number; cy: number; t: number; life: number; spin: number; colors: string[]; big: number; perfect: boolean }
 interface Fly { b: Beast; x: number; y: number; cx: number; cy: number; t: number; delay: number; n: number; popped: boolean }
 interface Splat { x: number; y: number; type: string; t: number; seed: number }
+interface Rocket { x: number; y: number; from: number; t: number; c: string; size: number }
 interface Scrap { pts: Pt[]; t: number; colors: string[] }
 
 const CONF = [PAL.tomato, PAL.mustard, PAL.cream, PAL.mint, PAL.sky, PAL.pink];
-const MAX = 520;
+const MAX = 520, RISE = 0.42;
 
 /** Every purely visual transient lives here, separate from the sim. */
 export class Fx {
-  parts: Part[] = []; labels: Label[] = []; shocks: Shock[] = []; cinches: Cinch[] = []; flies: Fly[] = []; splats: Splat[] = []; scraps: Scrap[] = [];
+  parts: Part[] = []; labels: Label[] = []; shocks: Shock[] = []; cinches: Cinch[] = []; flies: Fly[] = []; splats: Splat[] = []; scraps: Scrap[] = []; rockets: Rocket[] = [];
   reduced = false;
+  /** how much bigger labels are drawn on small screens */
+  private zoom = 1;
   onPop: (n: number) => void = () => {};
+  onBurst: () => void = () => {};
 
-  clear() { this.parts = []; this.labels = []; this.shocks = []; this.cinches = []; this.flies = []; this.splats = []; this.scraps = []; }
+  clear() { this.parts = []; this.labels = []; this.shocks = []; this.cinches = []; this.flies = []; this.splats = []; this.scraps = []; this.rockets = []; }
   private n(v: number) { return Math.ceil(v * (this.reduced ? 0.25 : 1)); }
   add(k: Kind, x: number, y: number, sp: number, life: number, s: number, c: string, g = 0, a = Math.random() * TAU) {
     if (this.parts.length >= MAX) this.parts.shift();
@@ -36,8 +40,39 @@ export class Fx {
   confetti(x: number, y: number, n: number, sp = 420) { for (let i = 0; i < this.n(n); i++) this.add('conf', x, y, sp, 1.1, 7 + Math.random() * 6, CONF[i % 6], 240); }
   puffs(x: number, y: number, n: number, c: string = PAL.cream, sp = 150) { for (let i = 0; i < this.n(n); i++) this.add('puff', x, y, sp, 0.5, 9 + Math.random() * 9, c); }
   stars(x: number, y: number, n: number, c: string = PAL.mustard, sp = 380) { for (let i = 0; i < this.n(n); i++) this.add('star', x, y, sp, 0.7, 12 + Math.random() * 9, c); }
+  /** One firework going off. */
+  burst(x: number, y: number, c: string = CONF[Math.floor(Math.random() * 6)], size = 1) {
+    const n = this.n(30 * size), turn = Math.random();
+    for (let i = 0; i < n; i++) {
+      this.add('spark', x, y, 0, 1.05, 7, i % 3 ? c : PAL.cream, 130);
+      const p = this.parts[this.parts.length - 1], a = ((i + turn) / n) * TAU, v = (i % 2 ? 860 : 540) * size;
+      p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v;
+    }
+    this.shock(x, y, 95 * size, c, 0.35, 12);
+  }
+  /** Fireworks go up over the stage, one after another. */
+  salute(n: number, rx: number, ry: number, size = 1) {
+    for (let i = 0; i < (this.reduced ? Math.min(2, n) : n); i++) {
+      const y = -ry * (0.15 + Math.random() * 0.75);
+      this.rockets.push({ x: ((i + 0.5) / n - 0.5) * rx * 1.7 + (Math.random() - 0.5) * 90, y, from: ry * 0.9, t: -i * 0.17 - Math.random() * 0.1, c: CONF[(i * 5 + 1) % 6], size: size * (0.85 + Math.random() * 0.4) });
+    }
+  }
+  /** The front rows throw flowers. */
+  roses(n: number, rx: number, ry: number, x: number, y: number) {
+    for (let i = 0; i < this.n(n); i++) {
+      const a = Math.random() * TAU, fx = Math.cos(a) * rx * 1.12, fy = Math.sin(a) * ry * 1.12;
+      this.add('rose', fx, fy, 0, 1.5, 1, i % 3 ? PAL.tomato : PAL.pink, 520);
+      const p = this.parts[this.parts.length - 1];
+      p.life = 1.3 + Math.random() * 0.4; p.vx = (x + (Math.random() - 0.5) * 260 - fx) * 1.3; p.vy = (y + (Math.random() - 0.5) * 170 - fy) * 1.3 - 330;
+    }
+  }
   shock(x: number, y: number, r: number, c: string, life = 0.4, w = 16) { this.shocks.push({ x, y, r, t: 0, life, c, w }); }
   label(x: number, y: number, s: string, size = 26, c: string = PAL.cream, life = 0.9) {
+    // keep clear of a score that is already there
+    for (const l of this.labels) if (l.size >= 34 && l.s[0] === '+' && Math.abs(l.x - x) < 5) {
+      const gap = (l.size + size) * 0.55 * this.zoom, d = y - l.y;
+      if (Math.abs(d) < gap) y = l.y + (d < 0 ? -gap : gap);
+    }
     for (const l of this.labels) if (Math.abs(l.x - x) < 90 && Math.abs(l.y - y) < size * 0.8) l.y -= size * 0.8;
     this.labels.push({ x, y, s, t: 0, life, size, c });
   }
@@ -67,7 +102,7 @@ export class Fx {
     const keep = <T extends { t: number; life: number }>(a: T[]) => { let j = 0; for (const p of a) { p.t += dt; if (p.t < p.life) a[j++] = p; } a.length = j; };
     for (const p of this.parts) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
-      const d = Math.exp(-dt * (p.k === 'hat' || p.k === 'ticket' ? 0.6 : 3)); p.vx *= d; p.vy = p.vy * d + p.g * dt;
+      const d = Math.exp(-dt * (p.k === 'hat' || p.k === 'ticket' || p.k === 'rose' ? 0.6 : p.k === 'note' || p.k === 'flame' ? 1 : 3)); p.vx *= d; p.vy = p.vy * d + p.g * dt;
     }
     keep(this.parts); keep(this.labels); keep(this.shocks); keep(this.cinches);
     for (const f of this.flies) {
@@ -75,6 +110,8 @@ export class Fx {
       if (!f.popped && f.t > f.delay + 0.3) { f.popped = true; this.onPop(f.n); this.puffs(f.cx, f.cy, 2); }
     }
     this.flies = this.flies.filter((f) => !f.popped);
+    for (const r of this.rockets) { r.t += dt; if (r.t >= RISE) { this.burst(r.x, r.y, r.c, r.size); this.onBurst(); } }
+    this.rockets = this.rockets.filter((r) => r.t < RISE);
     for (const s of this.splats) s.t += dt;
     this.splats = this.splats.filter((s) => s.t < 6);
     for (const s of this.scraps) s.t += dt;
@@ -113,15 +150,41 @@ export class Fx {
       ctx.strokeStyle = s.c; ctx.lineWidth = s.w * (1 - k) + 0.5; ctx.globalAlpha = 1 - k * k;
       ctx.beginPath(); ctx.arc(s.x, s.y, s.r * e, 0, TAU); ctx.stroke();
     }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = 1; ctx.lineCap = 'round';
+    for (const r of this.rockets) if (r.t > 0) {
+      const at = (t: number) => { const k = clamp(t / RISE, 0, 1); return r.from + (r.y - r.from) * (1 - (1 - k) * (1 - k)); };
+      for (const [c, w] of [[PAL.ink, 11], [r.c, 5]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(r.x, at(r.t)); ctx.lineTo(r.x, at(r.t - 0.09)); ctx.stroke(); }
+    }
     for (const p of this.parts) {
       const k = p.t / p.life;
       if (p.k === 'hat') { drawHat(ctx, p.x, p.y, p.rot, 1, p.hat); continue; }
+      if (p.k === 'spark') {
+        // a streak that shortens as it slows
+        const l = 0.07 + 0.03 * (1 - k); ctx.strokeStyle = p.c; ctx.lineWidth = p.s * (1 - k * 0.7); ctx.globalAlpha = k > 0.6 ? (1 - k) / 0.4 : 1;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * l, p.y - p.vy * l); ctx.stroke(); ctx.globalAlpha = 1; continue;
+      }
       if (p.k === 'ticket') { ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; drawTicket(ctx, p.x, p.y, p.rot, 1); ctx.globalAlpha = 1; continue; }
       ctx.fillStyle = p.c;
       ctx.save(); ctx.translate(p.x, p.y);
       if (p.k === 'conf') { ctx.rotate(p.rot); ctx.scale(1, Math.cos(p.rot * 1.7)); ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; ctx.fillRect(-p.s / 2, -p.s / 3, p.s, p.s / 1.5); }
       else if (p.k === 'puff') { ctx.globalAlpha = (1 - k) * 0.8; ctx.beginPath(); ctx.arc(0, 0, p.s * (0.6 + k * 0.8), 0, TAU); ctx.fill(); }
+      else if (p.k === 'flame') {
+        const s = p.s * (1 - k), sway = Math.sin(p.rot + k * 7) * s * 0.5;
+        ctx.beginPath(); ctx.moveTo(sway, -s * 2.1); ctx.quadraticCurveTo(s * 1.1, -s * 0.5, s * 0.75, s * 0.3); ctx.arc(0, s * 0.2, s * 0.75, 0.1, Math.PI - 0.1); ctx.quadraticCurveTo(-s * 1.1, -s * 0.5, sway, -s * 2.1);
+        ctx.strokeStyle = PAL.ink; ctx.lineWidth = 2.5; ctx.stroke(); ctx.fill();
+      } else if (p.k === 'note') {
+        ctx.rotate(Math.sin(p.t * 6 + p.rot) * 0.3); ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+        for (const [c, w] of [[PAL.ink, 5], [p.c, 0]] as const) {
+          ctx.strokeStyle = ctx.fillStyle = c; ctx.lineWidth = w + 3;
+          ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(5, -19); ctx.quadraticCurveTo(12, -17, 13, -9); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(0, 1, 6, 4.5, -0.3, 0, TAU); if (w) ctx.stroke(); ctx.fill();
+        }
+      } else if (p.k === 'rose') {
+        ctx.rotate(p.rot); ctx.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
+        for (const [c, w] of [[PAL.ink, 8], [PAL.mint, 3.5]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(0, 3); ctx.lineTo(0, 25); ctx.moveTo(0, 15); ctx.lineTo(7, 10); ctx.stroke(); }
+        ctx.strokeStyle = PAL.ink; ctx.lineWidth = 3; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(1, 0, 4.5, 0, 4.4); ctx.stroke();
+      }
       else if (p.k === 'streak') { ctx.rotate(Math.atan2(p.vy, p.vx)); ctx.globalAlpha = 1 - k; ctx.fillRect(-p.s * 2, -2.5, p.s * 4 * (1 - k), 5); }
       else {
         ctx.rotate(p.rot); const s = p.s * (1 - k);
@@ -132,6 +195,7 @@ export class Fx {
     }
   }
   text(ctx: CanvasRenderingContext2D, scaleUp: number) {
+    this.zoom = scaleUp;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     for (const l of this.labels) {
       const k = l.t / l.life, pop = k < 0.12 ? 0.4 + (k / 0.12) * 0.85 : k < 0.2 ? 1.25 - ((k - 0.12) / 0.08) * 0.25 : 1;

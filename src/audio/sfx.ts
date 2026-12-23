@@ -239,6 +239,27 @@ const R: Record<Sfx, Recipe> = {
     [0, 4].forEach((k, j) => v.tone({ t: j * 0.055, f: hz(step(n + k, 67)), d: 0.15, g: 0.24, w: 'triangle', flt: { f: [[0, 4500], [0.15, 700]] } }));
     v.tone({ t: 0.055, f: hz(step(n + 4, 79)), d: 0.25, g: 0.06, fm: [3.5, 0.6] });
   },
+  firework(v, _i, _x, r) {
+    thump(v, 0, 210 * r, 48, 0.3, 0.6);
+    v.hiss({ d: 0.42, g: 0.5, flt: { f: [[0, 6000], [0.08, 1700], [0.42, 200]] } });
+    for (let k = 0; k < 9; k++) v.hiss({ t: 0.1 + Math.random() * 0.5, d: 0.022, g: 0.1 + Math.random() * 0.12, flt: { type: 'bandpass', f: 3000 + Math.random() * 4200, q: 2.5 } });
+    bell(v, 0.03, step(Math.floor(Math.random() * 7), 86), 0.05, 0.5);
+  },
+  fanfare(v, i) {
+    const up = clamp(Math.round(i), 0, 3) * 2;
+    [0, 2, 4].forEach((n, k) => brass(v, k * 0.085, Math.round(step(n + up, 62)), 0.09, 0.15));
+    [0, 2, 4, 7].forEach((n) => brass(v, 0.27, Math.round(step(n + up, 62)), 0.5, 0.11));
+    thump(v, 0.27, 140, 45, 0.35, 0.5); crash(v, 0.27, 0.9, 0.12);
+    crowd(v, 0.2, 0.9, 0.25, 0.14, 0.5, [0.9, 1.25]);
+  },
+  dance(v) {
+    // two bars of oom-pah
+    for (let b = 0; b < 4; b++) {
+      thump(v, b * 0.3, b % 2 ? 98 : 131, b % 2 ? 73 : 98, 0.16, 0.4);
+      [67, 71, 74].forEach((m) => brass(v, b * 0.3 + 0.15, m, 0.07, 0.08));
+    }
+    [4, 5, 6, 7, 6, 4, 2, 4].forEach((n, k) => bell(v, k * 0.15, step(n, 79), 0.1, 0.3));
+  },
   comboLost(v, _i, _x, r) {
     [[0, 311], [0.12, 277], [0.24, 233]].forEach(([t, f]) => v.tone({ t, f: [[0, f * r], [0.16, f * 0.93 * r]], d: 0.17, g: 0.24, w: 'triangle', flt: { q: 3, f: [[0, 1400], [0.16, 350]] } }));
     v.hiss({ t: 0.24, d: 0.14, g: 0.1, flt: { f: [[0, 1500], [0.14, 200]] } });
@@ -247,11 +268,11 @@ const R: Record<Sfx, Recipe> = {
 
 const LONG: Partial<Record<Sfx, number>> = {
   cheer: 0.5, gasp: 0.4, crickets: 1.2, victory: 1.5, bossIn: 1, bossDown: 0.8, jackpot: 0.4, legendary: 0.5, actStart: 0.5, actClear: 0.5,
-  overtime: 0.5, unlock: 0.15, hurt: 0.15, growl: 0.12, honk: 0.09, goose: 0.15, boom: 0.07, cannon: 0.07, whistle: 0.2, loopBig: 0.08, hook: 0.2,
+  overtime: 0.5, unlock: 0.15, hurt: 0.15, growl: 0.12, honk: 0.09, goose: 0.15, boom: 0.07, cannon: 0.07, whistle: 0.2, loopBig: 0.08, hook: 0.2, firework: 0.09, fanfare: 0.4, dance: 1,
 };
 /** moments that push the band back for a second */
 const DIPS: Partial<Record<Sfx, number>> = {
-  loopBig: 0.35, jackpot: 1, actStart: 1, actClear: 1.3, bossIn: 1.8, bossDown: 2, hurt: 0.6, boom: 0.4, victory: 2.7, legendary: 1.4, overtime: 0.7, crickets: 1.4, unlock: 0.5,
+  loopBig: 0.35, jackpot: 1, actStart: 1, actClear: 1.3, bossIn: 1.8, bossDown: 2, hurt: 0.6, boom: 0.4, victory: 2.7, legendary: 1.4, overtime: 0.7, crickets: 1.4, unlock: 0.5, fanfare: 0.8, dance: 1.2,
 };
 const BIG = new Set<Sfx>(['actStart', 'actClear', 'bossIn', 'bossDown', 'victory', 'legendary', 'jackpot', 'hurt']);
 /** per-id trim, tuned from rendered measurements */
@@ -259,7 +280,7 @@ const TRIM: Partial<Record<Sfx, number>> = {
   loop: 0.9, loopBig: 0.9, perfect: 1.3, empty: 1.9, catch: 2, tick: 2.2, dash: 2, hurt: 0.85, snip: 1.4, boom: 1.5,
   honk: 0.6, goose: 0.65, growl: 0.55, splat: 2.4, pop: 2.8, ticket: 2, cannon: 1.6, squeak: 1.1, jackpot: 0.9, whistle: 0.85,
   actStart: 0.65, actClear: 0.65, bossIn: 0.65, bossHit: 1.9, bossDown: 0.75, overtime: 0.8, hook: 0.75, gasp: 1.6, cheer: 1.8, crickets: 1.4,
-  hover: 3, click: 2.5, card: 1.4, legendary: 0.65, victory: 0.6, comboUp: 1.3,
+  hover: 3, click: 2.5, card: 1.4, legendary: 0.65, victory: 0.6, comboUp: 1.3, firework: 1, fanfare: 0.8, dance: 0.9,
 };
 const MAX_VOICES = 18;
 

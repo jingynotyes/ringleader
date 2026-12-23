@@ -6,7 +6,7 @@ import { circlePoly, dist, makeRng } from './math';
 import { Sim, type Host, type Ribbon } from './sim';
 
 export const STAGES: [number, number][] = [[690, 392], [620, 320], [430, 640], [345, 560]];
-export const EVENT_IDS: EventId[] = ['stampede', 'lightsOut', 'goose', 'cannons', 'balloons', 'banana', 'turntable', 'tomatoes'];
+export const EVENT_IDS: EventId[] = ['stampede', 'dance', 'spotlight', 'fireworks', 'lightsOut', 'goose', 'cannons', 'balloons', 'banana', 'turntable', 'tomatoes'];
 /** far above anything a healthy show reaches */
 const LIMITS = { beasts: 180, shots: 90, waves: 12, holes: 40, balloons: 60, bananas: 40, darts: 160, ribbon: 420, ghost: 420 };
 

@@ -68,7 +68,7 @@ export type PropId =
   | 'confettiCannon' | 'soreLoser' | 'dashRing' | 'starTreatment' | 'openAuditions' | 'excuseMe' | 'peanutGallery'
   | 'mobius' | 'blackTent' | 'doubleFeature' | 'understudy' | 'typecast' | 'longParade' | 'noNet' | 'clownCar';
 
-export type EventId = 'stampede' | 'lightsOut' | 'goose' | 'cannons' | 'balloons' | 'banana' | 'turntable' | 'tomatoes';
+export type EventId = 'stampede' | 'dance' | 'spotlight' | 'fireworks' | 'lightsOut' | 'goose' | 'cannons' | 'balloons' | 'banana' | 'turntable' | 'tomatoes';
 
 export type MutatorId = 'giants' | 'tiny' | 'speedy' | 'oneHat' | 'dark' | 'wilds' | 'snips' | 'spinning';
 
@@ -112,6 +112,8 @@ export interface RunConfig {
   party?: PartyMember[];
 }
 
+/** `to` says which number it went into; 'ring' means it made or filled the ring itself. */
+export interface PropShare { id: PropId; to: 'chips' | 'mult' | 'ring'; text: string }
 export interface HandResult {
   hand: HandId; name: string;
   chips: number; mult: number; total: number;
@@ -121,6 +123,8 @@ export interface HandResult {
   combo: number;
   /** for boss acts: did the ring contain the boss (or both twins)? */
   hitBoss: boolean;
+  /** what each of the rider's props did for this ring, in the order it was scored */
+  added: PropShare[];
 }
 
 export interface RunSummary {
@@ -231,7 +235,7 @@ export type Sfx =
   | 'loop' | 'loopBig' | 'perfect' | 'empty' | 'catch' | 'tick' | 'dash' | 'hurt' | 'snip' | 'boom'
   | 'honk' | 'squeak' | 'growl' | 'goose' | 'jackpot' | 'whistle' | 'cannon' | 'splat' | 'pop' | 'ticket'
   | 'actStart' | 'actClear' | 'bossIn' | 'bossHit' | 'bossDown' | 'overtime' | 'hook' | 'gasp' | 'cheer' | 'crickets'
-  | 'hover' | 'click' | 'card' | 'legendary' | 'unlock' | 'victory' | 'comboUp' | 'comboLost';
+  | 'hover' | 'click' | 'card' | 'legendary' | 'unlock' | 'victory' | 'comboUp' | 'comboLost' | 'firework' | 'fanfare' | 'dance';
 
 /** Implemented by src/audio/audio.ts as `export const audio: AudioApi` */
 export interface AudioApi {
