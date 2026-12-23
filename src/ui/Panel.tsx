@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CharacterId, CritterKind, RibbonId, Settings } from '../types';
-import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, HANDS, HAND_ORDER, MUTATORS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS } from '../content';
+import type { CritterKind, Settings } from '../types';
+import { BILLINGS, CHARACTERS, CRITTERS, HANDS, HAND_ORDER, MUTATORS, PROPS, PROP_IDS } from '../content';
 import { FEATS, FEAT_BY_ID } from '../meta/feats';
-import { buy, setSave, type Save } from '../meta/save';
+import type { Save } from '../meta/save';
 import { dailyFor, dailyStreak } from '../meta/daily';
-import { audio } from '../audio/audio';
 import { Btn, Meter, Portrait, PropIcon, Rule, Ticket, fmt, keyName } from './bits';
+import { Dressing } from './Dressing';
 import { RingDemo } from './RingDemo';
+import { Inventory } from './Inventory';
 import { SettingsPanel } from './Settings';
+import { Worlds } from './Worlds';
 import type { PanelId } from './Title';
 
-interface Props { id: PanelId; save: Save; onClose: () => void; onSettings: (s: Settings) => void; onDaily: () => void; dailyNote?: string }
-const TITLES: Record<PanelId, string> = { daily: 'Daily show', dressing: 'Dressing room', collection: 'Collection', stats: 'Stats', how: 'How to play', settings: 'Settings' };
+interface Props { id: PanelId; save: Save; onClose: () => void; onSettings: (s: Settings) => void; onDaily: () => void; onStartWorld: () => void; dailyNote?: string }
+const TITLES: Record<PanelId, string> = { daily: 'Daily show', worlds: 'Worlds', dressing: 'Dressing room', inventory: 'Held items', collection: 'Collection', stats: 'Stats', how: 'How to play', settings: 'Settings' };
 
-export function Panel({ id, save, onClose, onSettings, onDaily, dailyNote }: Props) {
+export function Panel({ id, save, onClose, onSettings, onDaily, onStartWorld, dailyNote }: Props) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const from = document.activeElement as HTMLElement | null;
@@ -25,12 +27,14 @@ export function Panel({ id, save, onClose, onSettings, onDaily, dailyNote }: Pro
       <section ref={ref} className={`poster poster-${id}`} role="dialog" aria-modal="true" aria-labelledby="poster-title" tabIndex={-1}>
         <header className="poster-head">
           <h2 id="poster-title">{TITLES[id]}</h2>
-          {id === 'dressing' && <Ticket n={save.tickets} />}
+          {(id === 'dressing' || id === 'inventory') && <Ticket n={save.tickets} />}
           <Btn className="close" onClick={onClose} aria-label="Close">Back</Btn>
         </header>
         <div className="poster-body">
           {id === 'daily' && <DailyPanel save={save} onGo={onDaily} note={dailyNote} />}
+          {id === 'worlds' && <Worlds save={save} onStart={onStartWorld} />}
           {id === 'dressing' && <Dressing save={save} />}
+          {id === 'inventory' && <Inventory save={save} />}
           {id === 'collection' && <Collection save={save} />}
           {id === 'stats' && <Stats save={save} />}
           {id === 'how' && <HowTo save={save} />}
@@ -48,7 +52,7 @@ function DailyPanel({ save, onGo, note }: { save: Save; onGo: () => void; note?:
   return (
     <div className="daily">
       {note && <p className="daily-note" role="status">{note}</p>}
-      <div className="daily-star"><Portrait kind={d.char} size={190} live /></div>
+      <div className="daily-star"><Portrait kind={d.char} look={save.look} size={190} live /></div>
       <div className="daily-bill">
         <p className="lede">{when}. One night only, same show for everyone.</p>
         <h3 className="star-name">{c.name}</h3>
@@ -65,86 +69,6 @@ function DailyPanel({ save, onGo, note }: { save: Save; onGo: () => void; note?:
           {streak > 0 && <><br />{streak} {streak === 1 ? 'day' : 'days'} in a row.</>}</p>
       </div>
     </div>
-  );
-}
-
-const pips = (v: number, lo: number, hi: number) => Math.max(1, Math.min(5, Math.round(1 + ((v - lo) / (hi - lo)) * 4)));
-
-function Dressing({ save }: { save: Save }) {
-  const [look, setLook] = useState<CharacterId>(save.char);
-  const c = CHARACTERS[look], owned = save.chars.includes(look), u = c.unlock;
-  const mystery = !owned && u.type === 'feat';
-  const get = (kind: 'char' | 'ribbon', id: CharacterId | RibbonId) => audio.play(buy(kind, id) ? 'unlock' : 'crickets');
-  const pick = (id: CharacterId) => { setLook(id); if (save.chars.includes(id)) setSave((s) => ({ ...s, char: id })); };
-  return (
-    <div className="dressing">
-      <div className={`mirror${owned ? '' : ' locked'}`}><Portrait key={look} kind={look} size={240} live={owned} label={c.name} /></div>
-      <div className="bio">
-        <h3 className="star-name">{c.name}</h3>
-        <p className="star-title">{c.title}</p>
-        <p className="lede">{c.blurb}</p>
-        <ul className="bill">
-          <li><b>Good at</b><span>{c.perk}</span></li>
-          <li><b>Bad at</b><span>{c.flaw}</span></li>
-        </ul>
-        <dl className="traits">
-          {([['Hats', c.hats], ['Speed', pips(c.speed, 0.85, 1.15)], ['Turning', pips(c.turn, 0.85, 1.18)], ['Ribbon', pips(c.ribbon, 0.6, 1.8)], ['Dash', pips(c.dash, 0.6, 2.2)]] as const).map(([k, v]) =>
-            <div key={k}><dt>{k}</dt><dd aria-label={`${v} of 5`}>{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= v ? 'on' : ''} />)}</dd></div>)}
-        </dl>
-        {!owned && u.type === 'tickets' && <Btn className="slab small" sound="none" disabled={save.tickets < u.cost} onClick={() => get('char', look)}>Hire for {u.cost}</Btn>}
-        {!owned && u.type === 'tickets' && save.tickets < u.cost && <p className="hint">{u.cost - save.tickets} tickets short.</p>}
-        {mystery && <p className="hint big">{u.hint}</p>}
-        {owned && <p className="hint big">{save.char === look ? 'On tonight.' : ''}</p>}
-      </div>
-      <div className="roster" role="group" aria-label="Ringleaders">
-        {CHARACTER_IDS.map((id) => {
-          const have = save.chars.includes(id), cu = CHARACTERS[id].unlock;
-          return (
-            <Btn key={id} className={`face${look === id ? ' look' : ''}${have ? '' : ' locked'}`} aria-pressed={save.char === id} onClick={() => pick(id)}>
-              <Portrait kind={id} size={72} /><span>{CHARACTERS[id].name}</span>
-              {!have && (cu.type === 'tickets' ? <Ticket n={cu.cost} /> : <small>Locked</small>)}
-            </Btn>
-          );
-        })}
-      </div>
-      <div className="ribbons">
-        <h3>Ribbon</h3>
-        <div role="group" aria-label="Ribbons">
-          {RIBBON_IDS.map((id) => {
-            const r = RIBBONS[id], have = save.ribbons.includes(id), ru = r.unlock;
-            const short = ru.type === 'tickets' && save.tickets < ru.cost;
-            return (
-              <Btn key={id} sound={have ? 'click' : 'none'} className={`ribbon${have ? '' : ' locked'}`} aria-pressed={save.ribbon === id} aria-disabled={!have && (short || ru.type === 'feat')}
-                onClick={() => (have ? setSave((s) => ({ ...s, ribbon: id })) : get('ribbon', id))}>
-                <Loop colors={r.colors} /><span>{r.name}</span>
-                {!have && (ru.type === 'tickets' ? <Ticket n={ru.cost} /> : ru.type === 'feat' ? <small>{ru.hint}</small> : null)}
-              </Btn>
-            );
-          })}
-        </div>
-      </div>
-      <div className="billing">
-        <h3>Billing</h3>
-        <div role="group" aria-label="Difficulty">
-          {BILLINGS.map((b, i) => (
-            <Btn key={b.name} className="bill-row" disabled={i > save.maxBilling} aria-pressed={save.billing === i} onClick={() => setSave((s) => ({ ...s, billing: i }))}>
-              <b>{b.name}</b><span>{i > save.maxBilling ? `Finish ${BILLINGS[i - 1].name} first.` : b.desc}</span>
-            </Btn>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Loop({ colors }: { colors: string[] }) {
-  const d = 'M4 44C22 50 60 44 60 22 60 6 30 4 26 20 22 38 52 48 84 40';
-  const n = colors.length, seg = 9;
-  return (
-    <svg viewBox="0 0 88 54" width="88" height="54" aria-hidden="true" fill="none">
-      <path d={d} stroke="#1a1230" strokeWidth="12" strokeLinecap="round" />
-      {colors.map((c, i) => <path key={i} d={d} stroke={c} strokeWidth="7" strokeDasharray={`${seg} ${seg * (n - 1)}`} strokeDashoffset={-i * seg} />)}
-    </svg>
   );
 }
 
@@ -165,10 +89,10 @@ function Collection({ save }: { save: Save }) {
       </div>
       {tab === 'Critters' && <ul className="album">
         {kinds.map((k) => {
-          const n = save.found.critters[k];
+          const n = save.found.critters[k], rumour = CRITTERS[k].secret;
           return <li key={k} className={n === undefined ? 'unknown' : ''}>
             <Portrait kind={k} size={92} live={n !== undefined} />
-            <div><h3>{n === undefined ? 'At large' : CRITTERS[k].name}</h3><p>{n === undefined ? 'Nobody has caught one yet.' : CRITTERS[k].note}</p>{n !== undefined && <p className="tally">Caught {fmt(n)}</p>}</div>
+            <div><h3>{n === undefined ? (rumour ? '? ? ?' : 'At large') : CRITTERS[k].name}</h3><p>{n === undefined ? (rumour ? 'The crew swears it is only a rumour.' : 'Nobody has caught one yet.') : CRITTERS[k].note}</p>{n !== undefined && <p className="tally">Caught {fmt(n)}</p>}</div>
           </li>;
         })}
       </ul>}

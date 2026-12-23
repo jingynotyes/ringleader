@@ -130,6 +130,70 @@ form(c, 'M36 2 L62 2 C64 20 59 28 60 38 L41 38 C41 26 34 18 36 2Z', '#ffe3ea', '
     const p = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, lean: 0, wheel: .6, hats: 1, invuln: 0, dashT: 0, squash: 0, t: 2, char: 'barnaby' as const, dead: false };
     c.save(); c.globalAlpha = .75; setTint(.62, '#58b9e8'); c.translate(72, 88); c.scale(.72, .72); drawPlayer(c, { ...p, angle: PI, x: 0 }, 1); setTint(); c.restore(); c.save(); c.translate(29, 93); c.scale(.79, .79); drawPlayer(c, { ...p }, 1); c.restore();
   },
+  cattleCall: c => { // megaphone
+    ln(c, 'M80 26 L92 18 M84 46 L98 46 M80 66 L92 74', T, 6.5);
+    form(c, 'M30 58 L42 56 L48 82 C48 90 36 92 34 84Z', N, undefined, undefined, W);
+    form(c, 'M14 36 L30 34 L70 12 C78 26 78 66 70 80 L30 60 L14 58 C8 54 8 40 14 36Z', M, 'M12 50 L30 50 L74 64 C73 72 72 76 70 80 L30 60 L14 58 C10 56 10 52 12 50Z', 'M34 38 L64 22 L65 27 L36 43Z', W + .5); ln(c, 'M30 34 L30 60', I, W);
+    E(c, 70, 46, 9, 34, T, W); E(c, 71, 46, 3.4, 17, I, 0);
+  },
+  mixedNuts: c => { // a paper cone of assorted nuts
+    ball(c, 30, 34, 13, 15, WOOD, W); sh(c, 'M16 30 C18 14 42 14 44 30 Q30 36 16 30Z', '#7a4726', 4); ln(c, 'M30 17 L31 10', I, 5);
+    at(c, 70, 32, 1, .5, () => { form(c, 'M0 -21 C12 -21 12 -8 8 -2 C15 6 12 22 0 22 C-12 22 -15 6 -8 -2 C-12 -8 -12 -21 0 -21Z', '#e8b565', 'M0 -21 C-12 -21 -12 -8 -8 -2 C-15 6 -12 22 0 22 C-7 10 -4 -8 0 -21Z', undefined, W); ln(c, 'M2 -12 L4 -8 M3 6 L6 11 M-3 12 L0 16', I, 3); });
+    ball(c, 51, 24, 13, 13, '#d08a4a', W); ln(c, 'M44 18 Q51 26 58 18', I, 3.4);
+    form(c, 'M14 42 L86 42 L56 96 L44 96Z', CR, 'M14 42 L44 96 L50 96 L30 42Z', undefined, W + .5); sh(c, 'M32 42 L44 42 L49 94 L46 94Z M58 42 L70 42 L55 94 L52 94Z', T, 0); ln(c, 'M14 42 L86 42 L56 96 L44 96Z', I, W + .5);
+  },
+  closeShave: c => { // an open razor and the whisker it took
+    at(c, 52, 50, 1, -.62, () => { form(c, 'M-42 -12 L22 -12 C28 -12 28 12 22 12 L-34 12 C-44 10 -46 -4 -42 -12Z', STEEL, 'M-42 -12 L22 -12 L22 -5 L-43 -5Z', 'M-32 6 L16 6 L16 9 L-31 9Z', W + .5); });
+    at(c, 66, 38, 1, .72, () => { form(c, 'M-6 -8 L40 -7 C48 -6 48 8 40 9 L-6 8 C-12 6 -12 -6 -6 -8Z', T, 'M-6 8 L40 9 C46 8 47 4 46 1 L-10 1 C-10 5 -9 7 -6 8Z', undefined, W); E(c, 0, 0, 3.6, 3.6, M, 3); });
+    ln(c, 'M12 36 Q22 26 18 14 M26 30 Q34 22 32 12', I, 5); star(c, 82, 14, 11, B, 3, 4, .4);
+  },
+  shortSpan: c => { // three little loops, one after another
+    hoop(c, 28, 66, 17, 8, T, CR, 8); hoop(c, 56, 40, 14, 7.5, M, CR, 8, .3); hoop(c, 80, 20, 9, 6, G, CR, 6);
+    ln(c, 'M56 82 L68 72 M72 60 L84 50', I, W); star(c, 28, 66, 8, M, 3); ln(c, 'M12 34 L22 40 M34 16 L40 24', S, 6);
+  },
+  starTreatment: c => { // dressing-room star
+    form(c, 'M20 6 L80 6 L80 96 L20 96Z', N, 'M20 6 L32 6 L32 96 L20 96Z', undefined, W + .5); ln(c, 'M40 66 L70 66 M44 78 L66 78', lt(N, .4), 5); ball(c, 71, 56, 4.5, 4.5, STEEL, 3.4);
+    star(c, 50, 36, 27, M, W + .5); star(c, 50, 36, 12, B, 0);
+    for (const [x, y] of [[8, 20], [8, 44], [8, 68], [92, 20], [92, 44], [92, 68]]) ball(c, x, y, 6, 6, B, 3.8);
+  },
+  openAuditions: c => { // four different hopefuls behind the clapperboard
+    ball(c, 20, 32, 13, 13, T, W); ball(c, 41, 24, 13, 13, S, W); ball(c, 62, 24, 13, 13, CR, W); ball(c, 82, 32, 13, 13, G, W);
+    for (const [x, y] of [[20, 31], [41, 23], [62, 23], [82, 31]]) { E(c, x - 4, y, 2.2, 3.2, I, 0); E(c, x + 4, y, 2.2, 3.2, I, 0); }
+    form(c, 'M12 58 L88 58 L88 95 L12 95Z', N, 'M12 58 L22 58 L22 95 L12 95Z', undefined, W + .5); ln(c, 'M28 72 L74 72 M28 83 L58 83', CR, 4.5);
+    at(c, 50, 50, 1, -.06, () => { sh(c, 'M-39 -8 L39 -8 L39 7 L-39 7Z', CR, W); sh(c, 'M-30 -8 L-18 -8 L-26 7 L-38 7Z M-6 -8 L6 -8 L-2 7 L-14 7Z M18 -8 L30 -8 L22 7 L10 7Z', I, 0); });
+  },
+  excuseMe: c => { // straight through the double doors
+    form(c, 'M8 10 L42 16 L42 86 L8 94Z', T, 'M8 10 L18 12 L18 92 L8 94Z', undefined, W + .5); form(c, 'M92 10 L58 16 L58 86 L92 94Z', T, 'M92 10 L82 12 L82 92 L92 94Z', undefined, W + .5);
+    ball(c, 26, 38, 8, 9, CR, 4); ball(c, 74, 38, 8, 9, CR, 4);
+    form(c, 'M50 8 L74 40 L60 40 L60 72 L40 72 L40 40 L26 40Z', M, 'M50 8 L26 40 L40 40 L40 72 L46 72 L46 32Z', undefined, W + .5); ln(c, 'M40 82 L40 94 M50 80 L50 98 M60 82 L60 94', M, 6);
+  },
+  peanutGallery: c => { // three peanuts in the cheap seats
+    for (const [x, y, s] of [[24, 40, .92], [76, 40, .92], [50, 32, 1.08]]) at(c, x, y, s, (x - 50) * .006, () => {
+      form(c, 'M0 -28 C17 -28 17 -10 11 -2 C20 8 18 32 0 32 C-18 32 -20 8 -11 -2 C-17 -10 -17 -28 0 -28Z', '#e8b565', 'M0 -28 C-17 -28 -17 -10 -11 -2 C-20 8 -18 32 0 32 C-9 18 -9 -14 0 -28Z', undefined, W);
+      eye(c, -5, -12, 4.6, 0, .3); eye(c, 6, -12, 4.6, 0, .3); E(c, 0, 1, 4.6, 5.4, I, 0);
+    });
+    form(c, 'M4 62 L96 62 L92 94 L8 94Z', R, 'M4 62 L8 94 L20 94 L17 62Z', undefined, W + .5); sh(c, 'M2 54 L98 54 L98 66 L2 66Z', M, W); at(c, 50, 80, 1, 0, () => star(c, 0, 0, 10, M, 3.6));
+  },
+  typecast: c => { // one rubber stamp, the same star every time
+    form(c, 'M38 12 C38 0 62 0 62 12 C62 24 56 26 57 40 L43 40 C44 26 38 24 38 12Z', WOOD, 'M38 12 C38 4 44 3 47 3 C44 14 50 26 48 40 L43 40 C44 26 38 24 38 12Z', undefined, W + .5);
+    form(c, 'M22 40 L78 40 L78 56 L22 56Z', S, 'M22 40 L34 40 L34 56 L22 56Z', undefined, W + .5); sh(c, 'M26 56 L74 56 L74 63 L26 63Z', I, 0);
+    for (const x of [18, 50, 82]) star(c, x, 82, 15, T, 4.5);
+  },
+  longParade: c => { // the big drum, and flags behind it
+    for (const [x, f, k] of [[20, S, -.26], [44, G, 0], [66, K, .16]] as const) at(c, x, 48, 1, k, () => { ln(c, 'M0 10 L0 -40', I, 6); sh(c, 'M0 -42 L24 -33 L0 -22Z', f, W); ball(c, 0, -43, 4, 4, CR, 3); });
+    form(c, 'M12 50 L88 50 L88 84 C88 98 12 98 12 84Z', T, 'M12 50 L26 50 L26 92 C16 90 12 88 12 84Z', undefined, W + .5); ln(c, 'M14 58 L30 86 L42 60 L56 90 L68 60 L80 86 L87 62', CR, 4.5);
+    E(c, 50, 50, 38, 11, CR, W + .5); at(c, 36, 44, 1, .5, () => { ln(c, 'M0 0 L26 -20', I, 9); ln(c, 'M0 0 L26 -20', WOOD, 3.4); }); ball(c, 38, 46, 6, 5, M, 4);
+  },
+  noNet: c => { // the safety net, crossed out
+    const net = 'M-105 -10 L15 110 M215 -10 L95 110 M-81 -10 L39 110 M191 -10 L71 110 M-57 -10 L63 110 M167 -10 L47 110 M-33 -10 L87 110 M143 -10 L23 110 M-9 -10 L111 110 M119 -10 L-1 110 M15 -10 L135 110 M95 -10 L-25 110 M39 -10 L159 110 M71 -10 L-49 110 M63 -10 L183 110 M47 -10 L-73 110 M87 -10 L207 110 M23 -10 L-97 110';
+    c.beginPath(); c.arc(50, 50, 41, 0, TAU); c.fillStyle = N; c.fill(); c.save(); c.clip(); ln(c, net, CR, 4); c.restore();
+    for (const [q, w] of [[I, 19], [T, 9]] as const) { c.beginPath(); c.arc(50, 50, 40, 0, TAU); c.moveTo(23, 23); c.lineTo(77, 77); c.lineWidth = w; c.strokeStyle = q; c.stroke(); }
+  },
+  clownCar: c => { // more clowns than seats
+    for (const [x, y, f] of [[30, 26, G], [52, 18, T], [72, 28, S]] as const) { E(c, x - 11, y, 6, 7, f, 4); E(c, x + 11, y, 6, 7, f, 4); ball(c, x, y, 11, 12, '#ffe9d2', 4.5, false); E(c, x - 4, y - 3, 1.9, 2.8, I, 0); E(c, x + 4, y - 3, 1.9, 2.8, I, 0); ball(c, x, y + 3, 4, 4, T, 3); }
+    form(c, 'M6 80 C2 62 10 56 22 54 L28 38 L74 38 L80 54 C94 56 98 64 94 80Z', M, 'M6 80 C2 62 10 56 22 54 L26 54 C16 60 14 70 16 80Z', undefined, W + .5); sh(c, 'M34 44 L49 44 L49 55 L30 55Z M54 44 L69 44 L73 55 L54 55Z', S, 4); ln(c, 'M51.5 58 L51.5 76', I, 3.6);
+    for (const x of [26, 76]) { ball(c, x, 82, 12, 12, N, W, false); E(c, x, 82, 4, 4, CR, 0); } ball(c, 93, 66, 4.5, 4.5, CR, 3.4);
+  },
 };
 
 export function drawPropIcon(ctx: C, id: PropId, size: number): void {

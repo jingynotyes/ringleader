@@ -1,18 +1,21 @@
 import { useRef, useState } from 'react';
-import { BILLINGS, CHARACTERS } from '../content';
+import { BILLINGS, CHARACTERS, CRATE_PRICE } from '../content';
+import { crateEmpty } from '../meta/crate';
 import { bestScore, knock, type Save } from '../meta/save';
 import type { RunSave } from '../types';
 import { dailyFor, dateKey } from '../meta/daily';
 import { audio } from '../audio/audio';
+import { useWorld } from '../net/party';
 import { Btn, Emblem, Lockup, Ticket, fmt } from './bits';
 
-export type PanelId = 'daily' | 'dressing' | 'collection' | 'stats' | 'how' | 'settings';
+export type PanelId = 'daily' | 'worlds' | 'dressing' | 'inventory' | 'collection' | 'stats' | 'how' | 'settings';
 const KNOCKS: Record<number, string> = { 3: 'We are closed.', 6: 'Still closed.', 9: 'Please stop.', 11: 'I will count to thirteen.' };
 
 export function Title({ save, hidden, onPlay, kept, onContinue, open }: { save: Save; hidden: boolean; onPlay: () => void; kept: RunSave | null; onContinue: () => void; open: (p: PanelId) => void }) {
   const [say, setSay] = useState('');
   const [bop, setBop] = useState(0);
   const timer = useRef(0);
+  const world = useWorld();
   const best = bestScore(save);
   const today = save.daily[dateKey()];
   const onKnock = () => {
@@ -41,7 +44,9 @@ export function Title({ save, hidden, onPlay, kept, onContinue, open }: { save: 
         </div>
         <nav className="title-nav" aria-label="Menu">
           <Btn className="line" onClick={() => open('daily')}>Daily show{!today && <em>{CHARACTERS[dailyFor().char].name}</em>}</Btn>
+          <Btn className="line" onClick={() => open('worlds')}>Play with friends{world.status === 'lobby' && <em>{world.code}, {world.members.length} here</em>}</Btn>
           <Btn className="line" onClick={() => open('dressing')}>Dressing room{save.tickets > 0 && <Ticket n={save.tickets} />}</Btn>
+          <Btn className="line" onClick={() => open('inventory')}>Held items{save.tickets >= CRATE_PRICE && !crateEmpty(save) && <em>Crate ready</em>}</Btn>
           <Btn className="line" onClick={() => open('collection')}>Collection</Btn>
           <Btn className="line" onClick={() => open('stats')}>Stats</Btn>
           <Btn className="line" onClick={() => open('how')}>How to play</Btn>

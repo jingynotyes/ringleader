@@ -1,4 +1,4 @@
-import type { CharacterId, Critter, CritterKind, Player } from '../types';
+import type { CharacterId, Critter, CritterKind, Look, Player } from '../types';
 import { CHARACTERS, PAL } from '../content';
 import { drawCritter } from './critters';
 import { drawPlayer } from './players';
@@ -6,25 +6,25 @@ import { type C, E, INK, PI, TAU, P, cos, leg, mix, sin, star } from './util';
 
 /** Measured extents at native radius: [x0, y0, x1, y1] over the whole idle loop. */
 const BOX: Record<CritterKind | CharacterId, [number, number, number, number]> = {
-  honk:[-40,-78,43,24], seal:[-52,-53,54,24], rabbit:[-30,-99,34,24], mime:[-26,-64,45,24], bear:[-41,-57,41,24], wild:[-47,-81,47,24], snip:[-47,-54,49,24], bomb:[-29,-69,45,24], goose:[-47,-72,46,25], bertha:[-128,-169,118,62], twinA:[-68,-114,68,39], twinB:[-68,-113,68,39], critic:[-103,-189,116,62], barnaby:[-40,-115,40,12], twyla:[-40,-117,68,12], fuse:[-58,-121,40,12], marcel:[-40,-116,40,12], pigeons:[-47,-121,47,12],
+  honk:[-40,-78,43,24], seal:[-52,-53,54,24], rabbit:[-30,-99,34,24], mime:[-26,-64,45,24], bear:[-41,-57,41,24], wild:[-47,-81,47,24], snip:[-47,-54,49,24], bomb:[-29,-69,45,24], goose:[-47,-72,46,25], partyLion:[-57,-91,45,22], bertha:[-128,-169,118,62], twinA:[-68,-114,68,39], twinB:[-68,-113,68,39], critic:[-103,-189,116,62], barnaby:[-40,-115,40,12], twyla:[-40,-117,68,12], fuse:[-58,-121,40,12], marcel:[-40,-116,40,12], pigeons:[-47,-121,47,12],
 };
 
 const crit = new Map<string, Critter>(), play = new Map<string, Player>();
 /** idle subject at the origin, native scale */
-export function drawSubject(ctx: C, kind: CritterKind | CharacterId, time: number): void {
+export function drawSubject(ctx: C, kind: CritterKind | CharacterId, time: number, look?: Look): void {
   if (kind in CHARACTERS) {
     let p = play.get(kind);
     if (!p) { p = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, lean: 0, wheel: 0, hats: 1, invuln: 0, dashT: 0, squash: 0, t: 0, char: kind as CharacterId, dead: false }; play.set(kind, p); }
-    p.t = time; p.wheel = time * 3.4; p.lean = sin(time * 1.4) * .35; drawPlayer(ctx, p, time);
+    p.look = look; p.t = time; p.wheel = time * 3.4; p.lean = sin(time * 1.4) * .35; drawPlayer(ctx, p, time);
   } else {
     let c = crit.get(kind);
     if (!c) { const r = kind === 'twinA' || kind === 'twinB' ? 44 : kind === 'bertha' || kind === 'critic' ? 70 : 26; c = { id: -1, kind: kind as CritterKind, x: 0, y: 0, vx: 0, vy: 0, r, t: 0, seed: .3, state: 'roam', stateT: 9, flash: 0, squash: 0, scale: 1, face: 0 }; crit.set(kind, c); }
     c.t = kind === 'bomb' ? 1.4 + sin(time * .8) * .6 : time; drawCritter(ctx, c, time);
   }
 }
-export function drawPortrait(ctx: C, kind: CritterKind | CharacterId, size: number, time: number): void {
+export function drawPortrait(ctx: C, kind: CritterKind | CharacterId, size: number, time: number, look?: Look): void {
   const [x0, y0, x1, y1] = BOX[kind], s = size * .94 / Math.max(x1 - x0, y1 - y0);
-  ctx.save(); ctx.translate(size / 2, size / 2); ctx.scale(s, s); ctx.translate(-(x0 + x1) / 2, -(y0 + y1) / 2); drawSubject(ctx, kind, time); ctx.restore();
+  ctx.save(); ctx.translate(size / 2, size / 2); ctx.scale(s, s); ctx.translate(-(x0 + x1) / 2, -(y0 + y1) / 2); drawSubject(ctx, kind, time, look); ctx.restore();
 }
 
 /** open, spread-limbed cut-out: every limb has air round it so it reads at favicon size. Wheel contact near y = 55 */

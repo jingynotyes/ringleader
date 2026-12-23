@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Btn, CountUp } from './bits';
 
-export function PauseMenu({ hidden, restartKey, onResume, onRestart, onSettings, onQuit }: { hidden: boolean; restartKey: boolean; onResume: () => void; onRestart: () => void; onSettings: () => void; onQuit: () => void }) {
+/** `company`: playing with friends, and whether we run the show. */
+export function PauseMenu({ hidden, company, restartKey, onResume, onRestart, onSettings, onQuit }: { hidden: boolean; company: 'host' | 'guest' | null; restartKey: boolean; onResume: () => void; onRestart: () => void; onSettings: () => void; onQuit: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   return (
@@ -9,14 +10,14 @@ export function PauseMenu({ hidden, restartKey, onResume, onRestart, onSettings,
       <h2>Hold the show</h2>
       <Btn className="slab" onClick={onResume}>Keep riding</Btn>
       <Btn className="line" onClick={onSettings}>Settings</Btn>
-      <Btn className="line" onClick={onRestart}>Restart {restartKey && <kbd>R</kbd>}</Btn>
-      <Btn className="line" onClick={onQuit}>Quit to menu</Btn>
-      <p className="pause-note">Your run is saved at the start of each act.</p>
+      {company !== 'guest' && <Btn className="line" onClick={onRestart}>Restart {restartKey && <kbd>R</kbd>}</Btn>}
+      <Btn className="line" onClick={onQuit}>{company ? 'Leave this world' : 'Quit to menu'}</Btn>
+      <p className="pause-note">{company === 'host' ? 'Paused for everyone. If you leave, the show ends for your friends too.' : company ? 'Paused for everyone.' : 'Your run is saved at the start of each act.'}</p>
     </div>
   );
 }
 
-export function Victory({ score, onChoose }: { score: number; onChoose: (go: boolean) => void }) {
+export function Victory({ score, waiting, onChoose }: { score: number; /** someone else decides */ waiting: boolean; onChoose: (go: boolean) => void }) {
   const [ready, setReady] = useState(false);
   useEffect(() => { const t = setTimeout(() => setReady(true), 500); return () => clearTimeout(t); }, []);
   return (
@@ -24,10 +25,10 @@ export function Victory({ score, onChoose }: { score: number; onChoose: (go: boo
       <p>Against all advice</p>
       <h2>You finished the show</h2>
       <p className="victory-score"><CountUp to={score} delay={300} /></p>
-      <div className="row">
+      {waiting ? <p>Your host is choosing between a bow and an encore</p> : <div className="row">
         <Btn className="slab" disabled={!ready} onClick={() => onChoose(false)}>Take a bow</Btn>
         <Btn className="slab alt" disabled={!ready} onClick={() => onChoose(true)}>Encore</Btn>
-      </div>
+      </div>}
       <p className="victory-note">A bow banks the win. An encore keeps going until you do not.</p>
     </div>
   );

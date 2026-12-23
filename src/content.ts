@@ -1,4 +1,4 @@
-import type { CharacterId, CritterKind, EventId, HandId, MutatorId, PropId, Rarity, RibbonId, Species } from './types';
+import type { CharacterId, CoatId, CritterKind, EventId, HandId, HatId, HeldId, Look, LookSlot, MutatorId, PropId, Rarity, RibbonId, Species, WheelId } from './types';
 
 /** Circus-poster palette. Everything on canvas and in the UI draws from this. */
 export const PAL = {
@@ -20,8 +20,12 @@ export const PAL = {
 
 export const SPECIES: Species[] = ['honk', 'seal', 'rabbit', 'mime', 'bear'];
 export const PERFECT_ROUNDNESS = 0.8;
+/** The most Star Treatment adds per critter, and The Long Parade per hand. */
+export const FAME_CAP = 60, PARADE_CAP = 20;
+/** seconds the Pink Party Lion spends in the air */
+export const POUNCE = 0.55;
 
-export const CRITTERS: Record<CritterKind, { name: string; color: string; note: string }> = {
+export const CRITTERS: Record<CritterKind, { name: string; color: string; note: string; secret?: boolean }> = {
   honk: { name: 'Honk', color: PAL.tomato, note: 'A clown that is mostly nose. Waddles straight at you because it wants a hug. Do not accept the hug.' },
   seal: { name: 'Slick', color: PAL.sky, note: 'Slides on its belly and bounces off the ringside. Has never once looked where it is going.' },
   rabbit: { name: 'Hatless', color: PAL.cream, note: 'Got out of the hat and is not going back in. Hops away when you get close.' },
@@ -31,6 +35,7 @@ export const CRITTERS: Record<CritterKind, { name: string; color: string; note: 
   snip: { name: 'Snips', color: PAL.mustard, note: 'A crab with a grudge against ribbon. Cuts any trail it walks across.' },
   bomb: { name: 'Fizz', color: PAL.night, note: 'A juggling bomb, already lit. Ring it before it blows and the blast works for you.' },
   goose: { name: 'The Golden Goose', color: PAL.butter, note: 'Worth a fortune. Knows it.' },
+  partyLion: { name: 'The Pink Party Lion', color: PAL.pink, note: 'Was not invited. Brought the hat, the horn and the cake. Pounces on anyone who is not dancing.', secret: true },
   bertha: { name: 'Big Bertha', color: '#8f8ac0', note: 'Headliner. Eleven tons. Stomps when ignored.' },
   twinA: { name: 'Castor', color: PAL.tomato, note: 'Half of the Flying Twins. Only counts when ringed with his brother.' },
   twinB: { name: 'Pollux', color: PAL.sky, note: 'The other half. Refuses to share a dressing room.' },
@@ -68,6 +73,10 @@ export const PROPS: Record<PropId, PropDef> = {
   bigTips: { name: 'Tip Jar', rarity: 'common', max: 5, desc: '+5 chips for every critter.' },
   twinBilling: { name: 'Twin Billing', rarity: 'common', max: 3, desc: 'Double Act and Double Date get +3 mult.' },
   crowdPleaser: { name: 'Crowd Pleaser', rarity: 'common', max: 3, desc: 'Combos last 1.5 seconds longer.' },
+  cattleCall: { name: 'Cattle Call', rarity: 'common', max: 3, desc: 'Ring only one species and more of them run in.' },
+  mixedNuts: { name: 'Mixed Nuts', rarity: 'common', max: 3, desc: 'Each different species in a ring after the first adds +2 mult.' },
+  closeShave: { name: 'Close Shave', rarity: 'common', max: 3, desc: 'A near miss gives your next ring +2 mult. Holds up to three.' },
+  shortSpan: { name: 'Short Attention Span', rarity: 'common', max: 2, desc: 'Rings of three or fewer critters build one extra combo.' },
   carrot: { name: 'Big Carrot', rarity: 'common', max: 3, species: 'rabbit', desc: 'Hatless: +20 chips each, and they show up more.' },
   fishBucket: { name: 'Fish Bucket', rarity: 'common', max: 3, species: 'seal', desc: 'Slick: +20 chips each, and they show up more.' },
   pieTin: { name: 'Pie Tin', rarity: 'common', max: 3, species: 'honk', desc: 'Honk: +20 chips each, and they show up more.' },
@@ -82,10 +91,18 @@ export const PROPS: Record<PropId, PropDef> = {
   confettiCannon: { name: 'Confetti Cannon', rarity: 'rare', max: 3, desc: 'Each ring fires 3 homing darts that catch whatever they hit.' },
   soreLoser: { name: 'Sore Loser', rarity: 'rare', max: 1, desc: 'Losing a hat catches everything near you.' },
   dashRing: { name: 'Pirouette', rarity: 'rare', max: 1, unlock: 'perfect10', desc: 'Dashing stamps a small ring around you.' },
+  starTreatment: { name: 'Star Treatment', rarity: 'rare', max: 2, desc: 'Ring only one species and they earn +5 chips each for the rest of the show.' },
+  openAuditions: { name: 'Open Auditions', rarity: 'rare', max: 1, desc: 'Critters arrive in groups of four, all different species.' },
+  excuseMe: { name: 'Excuse Me', rarity: 'rare', max: 1, desc: 'Dashing through a critter counts as a near miss. That critter pays triple chips.' },
+  peanutGallery: { name: 'Peanut Gallery', rarity: 'rare', max: 2, desc: 'Rings of three or fewer critters get +1 mult for each combo after the first, up to +5.' },
   mobius: { name: 'Möbius Strip', rarity: 'legendary', max: 1, unlock: 'combo10', desc: 'Your ribbon is never used up when you close a ring.' },
   blackTent: { name: 'The Black Tent', rarity: 'legendary', max: 1, unlock: 'boss1', desc: 'Every ring leaves a hole that drags critters in.' },
   doubleFeature: { name: 'Double Feature', rarity: 'legendary', max: 1, unlock: 'fullHouse5', desc: 'Every hand is scored twice.' },
   understudy: { name: 'The Understudy', rarity: 'legendary', max: 1, unlock: 'act6', desc: 'A mirror-image double rides across from you with a ribbon of their own.' },
+  typecast: { name: 'Typecast', rarity: 'legendary', max: 1, unlock: 'quints1', desc: 'If most of a ring is one species, everyone in it plays that part.' },
+  longParade: { name: 'The Long Parade', rarity: 'legendary', max: 1, unlock: 'grandParade1', desc: 'Every Parade, Full House or Grand Parade makes the next one worth +2 mult, all show long.' },
+  noNet: { name: 'No Net', rarity: 'legendary', max: 1, unlock: 'close20', desc: 'Each near miss adds 40% to every ring this act, up to triple. Get hit and it’s gone.' },
+  clownCar: { name: 'Clown Car', rarity: 'legendary', max: 1, unlock: 'honk100', desc: 'Every third ring of three or fewer critters counts each one three times.' },
 };
 export const PROP_IDS = Object.keys(PROPS) as PropId[];
 
@@ -113,6 +130,64 @@ export const RIBBONS: Record<RibbonId, { name: string; colors: string[]; unlock:
   rainbow: { name: 'Curtain Call', colors: [PAL.tomato, PAL.mustard, PAL.mint, PAL.sky, PAL.pink], unlock: { type: 'feat', feat: 'win1', hint: 'Finish the show' } },
 };
 export const RIBBON_IDS = Object.keys(RIBBONS) as RibbonId[];
+
+export interface LookDef { name: string; desc: string; unlock: CharacterDef['unlock'] }
+/** Every hat on the stack is one of these. Drawn in art/looks.ts. */
+export const HATS: Record<HatId, LookDef> = {
+  topper: { name: 'Top Hat', desc: 'Standard issue.', unlock: { type: 'free' } },
+  party: { name: 'Party Hat', desc: 'It is nobody’s birthday.', unlock: { type: 'tickets', cost: 60 } },
+  bowler: { name: 'Bowler', desc: 'For the ringleader with a mortgage.', unlock: { type: 'tickets', cost: 60 } },
+  fez: { name: 'Fez', desc: 'The tassel does all the work.', unlock: { type: 'tickets', cost: 90 } },
+  teacup: { name: 'Good China', desc: 'Your grandmother wants these back.', unlock: { type: 'tickets', cost: 140 } },
+  cake: { name: 'Wedding Cake', desc: 'One tier per hat. Do not lose the bottom one.', unlock: { type: 'tickets', cost: 200 } },
+  halo: { name: 'Halo', desc: 'Awarded for good behaviour.', unlock: { type: 'feat', feat: 'spotless4', hint: 'Reach Act 4 without losing a hat' } },
+  crown: { name: 'Crown', desc: 'Even The Critic stood up.', unlock: { type: 'feat', feat: 'critic1', hint: 'Beat The Critic' } },
+};
+/** `colors`: none = whatever the character came in, several = fades from one to the next. */
+export const COATS: Record<CoatId, LookDef & { colors: string[] }> = {
+  own: { name: 'House Colours', desc: 'What they came in.', colors: [], unlock: { type: 'free' } },
+  pistachio: { name: 'Pistachio', desc: 'Goes with nothing. Goes with everything.', colors: ['#5fbf8f'], unlock: { type: 'tickets', cost: 50 } },
+  moonlight: { name: 'Moonlight', desc: 'For the late show.', colors: ['#4f7be0'], unlock: { type: 'tickets', cost: 50 } },
+  grape: { name: 'Grape Soda', desc: 'Mostly sugar.', colors: ['#9a62d8'], unlock: { type: 'tickets', cost: 80 } },
+  undertaker: { name: 'Undertaker', desc: 'The other family business.', colors: ['#6a6488'], unlock: { type: 'tickets', cost: 120 } },
+  snow: { name: 'Dry Clean Only', desc: 'White, near tomatoes. Brave.', colors: ['#f7f3ff'], unlock: { type: 'tickets', cost: 160 } },
+  footlights: { name: 'Footlights', desc: 'Changes colour all night long.', colors: [PAL.tomato, PAL.mustard, '#5fbf8f', PAL.sky, '#9a62d8', PAL.pink], unlock: { type: 'feat', feat: 'win1', hint: 'Finish the show' } },
+};
+export const WHEELS: Record<WheelId, LookDef> = {
+  own: { name: 'House Wheel', desc: 'Round. Reliable. No brakes.', unlock: { type: 'free' } },
+  wagon: { name: 'Wagon Wheel', desc: 'Slightly used by a horse.', unlock: { type: 'tickets', cost: 60 } },
+  daisy: { name: 'Daisy', desc: 'Loves you. Loves you not.', unlock: { type: 'tickets', cost: 90 } },
+  record: { name: 'Greatest Hits', desc: 'Only skips when you do.', unlock: { type: 'tickets', cost: 100 } },
+  donut: { name: 'Doughnut', desc: 'The hole makes it legal.', unlock: { type: 'tickets', cost: 150 } },
+  pizza: { name: 'Large Pepperoni', desc: 'Arrives in thirty minutes or never stops.', unlock: { type: 'tickets', cost: 180 } },
+  hypno: { name: 'Hypno Wheel', desc: 'You are getting very dizzy.', unlock: { type: 'feat', feat: 'loops500', hint: 'Close 500 rings' } },
+};
+export const LOOKS: Record<LookSlot, Record<string, LookDef>> = { hat: HATS, coat: COATS, wheel: WHEELS };
+export const LOOK_SLOTS = Object.keys(LOOKS) as LookSlot[];
+export const PLAIN: Look = { hat: 'topper', coat: 'own', wheel: 'own' };
+
+export interface HeldDef { name: string; rarity: Rarity; /** what `desc` is given at each level; its length is the top level */ levels: number[]; desc: (n: number) => string }
+/** Won from crates, kept for good, carried one at a time. A second copy raises the level. */
+export const HELD: Record<HeldId, HeldDef> = {
+  spareSpool: { name: 'Spare Spool', rarity: 'common', levels: [10, 15, 20], desc: (n) => `Ribbon is ${n}% longer.` },
+  swivelSeat: { name: 'Swivel Seat', rarity: 'common', levels: [8, 12, 16], desc: (n) => `Turn ${n}% tighter.` },
+  pocketWatch: { name: 'Pocket Watch', rarity: 'common', levels: [3, 5, 7], desc: (n) => `Every act lasts ${n} seconds longer.` },
+  smellingSalts: { name: 'Smelling Salts', rarity: 'common', levels: [0.6, 1, 1.4], desc: (n) => `Losing a hat keeps you safe for ${n} more second${n === 1 ? '' : 's'}.` },
+  blackBook: { name: 'Little Black Book', rarity: 'common', levels: [1, 2, 3], desc: (n) => `${n} extra prop swap${n === 1 ? '' : 's'} each show.` },
+  luckyPenny: { name: 'Lucky Penny', rarity: 'common', levels: [25, 40, 60], desc: (n) => `Clearing an act pays ${n}% more tickets.` },
+  hatBox: { name: 'Hat Box', rarity: 'rare', levels: [1, 2], desc: (n) => `Start with ${n === 1 ? 'an extra hat' : `${n} extra hats`}.` },
+  starterPistol: { name: 'Starter Pistol', rarity: 'rare', levels: [1.5, 2, 2.5], desc: (n) => `The first ring of every act scores ×${n}.` },
+  travelTrunk: { name: 'Travel Trunk', rarity: 'rare', levels: [1, 2], desc: (n) => `Start with ${n === 1 ? 'a random common prop' : `${n} random common props`}.` },
+  megaphone: { name: 'Megaphone', rarity: 'rare', levels: [1, 1.5, 2], desc: (n) => `Rings of three or more critters get +${n} mult.` },
+  safetyNet: { name: 'Safety Net', rarity: 'legendary', levels: [2, 3], desc: (n) => `Once a show, losing your last hat gets you ${n === 2 ? 'two' : 'three'} back instead.` },
+  goldenCane: { name: 'Golden Cane', rarity: 'legendary', levels: [30, 45, 60], desc: (n) => `Every ring scores ${n}% more.` },
+};
+export const HELD_IDS = Object.keys(HELD) as HeldId[];
+export const heldDesc = (id: HeldId, level: number) => HELD[id].desc(HELD[id].levels[level - 1]);
+/** In tickets. A middling show earns about 20. */
+export const CRATE_PRICE = 25;
+/** Chance of each rarity, in percent, while there is still something of that rarity to win. */
+export const CRATE_ODDS: Record<Rarity, number> = { common: 70, rare: 25, legendary: 5 };
 
 export const EVENTS: Record<EventId, { name: string; blurb: string }> = {
   stampede: { name: 'Stampede!', blurb: 'One species. All of them.' },

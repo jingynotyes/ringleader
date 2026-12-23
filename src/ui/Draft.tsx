@@ -6,7 +6,7 @@ import { Btn, PropIcon, calm } from './bits';
 
 const RARITY = { common: 'Common', rare: 'Rare', legendary: 'Legendary' } as const;
 
-export function Draft({ options, rerolls, onPick, onReroll }: { options: DraftOption[]; rerolls: number; onPick: (id: PropId) => void; onReroll: () => void }) {
+export function Draft({ options, rerolls, company, onPick, onReroll }: { options: DraftOption[]; rerolls: number; company: boolean; onPick: (id: PropId) => void; onReroll: () => void }) {
   const [chosen, setChosen] = useState<PropId | null>(null);
   const born = useRef(performance.now());
   const row = useRef<HTMLDivElement>(null);
@@ -47,6 +47,7 @@ export function Draft({ options, rerolls, onPick, onReroll }: { options: DraftOp
   return (
     <div className={`draft${chosen ? ' done' : ''}`} role="dialog" aria-label="Pick a prop">
       <h2>Pick a prop</h2>
+      {chosen && company && <p className="draft-wait" role="status">Waiting for your friends to pick</p>}
       <div className="deal" ref={row}>
         {options.map((o, i) => {
           const p = PROPS[o.id];

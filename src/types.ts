@@ -1,4 +1,5 @@
 // Shared contracts between engine, art, audio, meta and UI.
+import type { GuestMsg, HostMsg, Wire } from './engine/wire';
 
 /** The five "suits". A ring's contents are scored like a poker hand of species. */
 export type Species = 'honk' | 'seal' | 'rabbit' | 'mime' | 'bear';
@@ -8,6 +9,7 @@ export type CritterKind =
   | 'snip'   // scissor-crab: cuts the ribbon
   | 'bomb'   // lit juggling bomb: ring it to make it blow up in your favour
   | 'goose'  // golden goose: rare jackpot, flees
+  | 'partyLion' // secret: turns up on rare nights, pounces, pays well
   | 'bertha' | 'twinA' | 'twinB' | 'critic'; // bosses
 
 export type CritterState = 'enter' | 'roam' | 'tell' | 'charge' | 'stun';
@@ -46,6 +48,8 @@ export interface Player {
   squash: number;
   t: number;
   char: CharacterId;
+  /** missing = the clothes they came in */
+  look?: Look;
   dead: boolean;
 }
 
@@ -59,20 +63,39 @@ export type HandId =
 
 export type PropId =
   | 'longRibbon' | 'greasedWheel' | 'freshHat' | 'whistle' | 'tightTurns' | 'bigTips' | 'twinBilling'
-  | 'crowdPleaser' | 'carrot' | 'fishBucket' | 'pieTin' | 'honeyPot' | 'invisibleBox'
+  | 'crowdPleaser' | 'cattleCall' | 'mixedNuts' | 'closeShave' | 'shortSpan' | 'carrot' | 'fishBucket' | 'pieTin' | 'honeyPot' | 'invisibleBox'
   | 'staticRibbon' | 'magnetFinish' | 'encoreEcho' | 'hatTrick' | 'wildCard' | 'perfectionist'
-  | 'confettiCannon' | 'soreLoser' | 'dashRing'
-  | 'mobius' | 'blackTent' | 'doubleFeature' | 'understudy';
+  | 'confettiCannon' | 'soreLoser' | 'dashRing' | 'starTreatment' | 'openAuditions' | 'excuseMe' | 'peanutGallery'
+  | 'mobius' | 'blackTent' | 'doubleFeature' | 'understudy' | 'typecast' | 'longParade' | 'noNet' | 'clownCar';
 
 export type EventId = 'stampede' | 'lightsOut' | 'goose' | 'cannons' | 'balloons' | 'banana' | 'turntable' | 'tomatoes';
 
 export type MutatorId = 'giants' | 'tiny' | 'speedy' | 'oneHat' | 'dark' | 'wilds' | 'snips' | 'spinning';
 
+/** Cosmetics: what the ringleader wears and rides. Never read by the sim's rules. */
+export type HatId = 'topper' | 'party' | 'bowler' | 'fez' | 'teacup' | 'cake' | 'halo' | 'crown';
+export type CoatId = 'own' | 'pistachio' | 'moonlight' | 'grape' | 'undertaker' | 'snow' | 'footlights';
+export type WheelId = 'own' | 'wagon' | 'daisy' | 'record' | 'donut' | 'pizza' | 'hypno';
+export interface Look { hat: HatId; coat: CoatId; wheel: WheelId }
+export type LookSlot = keyof Look;
+
+/** Things won from crates. One can be carried into a show. */
+export type HeldId =
+  | 'spareSpool' | 'swivelSeat' | 'pocketWatch' | 'smellingSalts' | 'blackBook' | 'luckyPenny'
+  | 'hatBox' | 'starterPistol' | 'travelTrunk' | 'megaphone'
+  | 'safetyNet' | 'goldenCane';
+export interface Held { id: HeldId; level: number }
+
 export type RibbonId = 'classic' | 'mustard' | 'mint' | 'licorice' | 'candy' | 'gold' | 'rainbow';
+
+/** What one player brings to a show with friends. */
+/** What a rider brings to a show. */
+export interface PartyMember { char: CharacterId; ribbon: RibbonId; look?: Look; held?: Held | null; /** props they have unlocked */ pool: PropId[] }
 
 export interface RunConfig {
   char: CharacterId;
   ribbon: RibbonId;
+  look?: Look;
   /** difficulty 0..4, see BILLINGS */
   billing: number;
   /** props that may appear in drafts (unlocked ones) */
@@ -81,8 +104,12 @@ export interface RunConfig {
   daily: string | null;         // 'YYYY-MM-DD' or null
   mutators: MutatorId[];
   startProps: PropId[];
+  /** held item carried into this show. Left out of the daily, which is the same for everyone */
+  held?: Held | null;
   /** show first-run coaching prompts */
   tutorial: boolean;
+  /** everyone else in the world, in seat order. The player whose computer runs the show is not listed. */
+  party?: PartyMember[];
 }
 
 export interface HandResult {
@@ -110,6 +137,8 @@ export interface RunSummary {
   bossesBeaten: CritterKind[];
   closeCalls: number;          // near misses
   maxOvertime: number;         // seconds survived in overtime in a cleared act
+  /** how many were in the show, when it was more than one */
+  party?: number;
   secrets: string[];           // ids: 'unlucky13' | 'pigeonFriend' | 'pacifist'
 }
 
@@ -127,6 +156,11 @@ export interface HudState {
   dash: number;                // 0..1 charge, 1 = ready
   tickets: number;
   props: PropId[];
+  /** short labels for owned props that are building something up, e.g. '+15'. Replaced, never mutated */
+  tally: Partial<Record<PropId, string>>;
+  held: Held | null;
+  /** the held item only works once, and has */
+  heldSpent: boolean;
   event: EventId | null;
 }
 
@@ -154,6 +188,9 @@ export interface RunSave {
   v: 1; stage: 'act' | 'draft';
   cfg: RunConfig; act: number; score: number; hats: number; maxHats: number; tickets: number; props: PropId[];
   rerolls: number; won: boolean; time: number; sum: RunSummary;
+  /** Star Treatment chips per species and Long Parade count; missing from runs saved before those props */
+  fame?: Partial<Record<Species, number>>; parades?: number;
+  heldSpent?: boolean;
 }
 
 /** What React talks to. Implemented by src/engine/engine.ts */
@@ -161,7 +198,12 @@ export interface EngineApi {
   readonly hud: HudState;
   readonly phase: Phase;
   on(fn: (e: EngineEvent) => void): () => void;
-  startRun(cfg: RunConfig): void;
+  /** with a wire, the riders in `cfg.party` play from their own computers */
+  startRun(cfg: RunConfig, wire?: Wire | null): void;
+  /** ride in a show that someone else's computer is running */
+  joinRun(m: Extract<HostMsg, { t: 'start' }>, wire: Wire): void;
+  receive(from: number, m: HostMsg | GuestMsg): void;
+  seatLeft(seat: number): void;
   /** continue a saved run */
   resumeRun(run: RunSave): void;
   pause(): void;

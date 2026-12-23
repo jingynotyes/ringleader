@@ -3,8 +3,10 @@ import { Engine } from '../engine/engine';
 import { audio } from '../audio/audio';
 import type { DraftOption, EngineApi, EngineEvent, Phase, RunConfig, RunSave, RunSummary, Settings } from '../types';
 import { applyRun, getSave, loadRun, saveRun, setSave, unlockedProps, useSave, type RunResult } from '../meta/save';
+import { carried } from '../meta/crate';
 import { dailyConfig, dailyFor } from '../meta/daily';
-import { clearInvite, readInvite } from '../meta/share';
+import { clearInvite, readInvite, readWorld } from '../meta/share';
+import { party, useWorld } from '../net/party';
 import { Title, type PanelId } from './Title';
 import { Panel } from './Panel';
 import { Hud } from './Hud';
@@ -27,46 +29,61 @@ export function App() {
   const [victory, setVictory] = useState(false);
   const [end, setEnd] = useState<{ summary: RunSummary; result: RunResult } | null>(null);
   const [invite, setInvite] = useState(readInvite);
-  const [panel, setPanel] = useState<PanelId | null>(invite ? 'daily' : null);
+  const [panel, setPanel] = useState<PanelId | null>(invite ? 'daily' : readWorld() ? 'worlds' : null);
+  const world = useWorld();
+  const company = world.showing ? (world.host ? 'host' : 'guest') : null;
   const [kept, setKept] = useState<RunSave | null>(loadRun);
   const lastCfg = useRef<RunConfig | null>(null);
   // Listeners registered once read the latest state from here.
   const live = useRef({ phase, panel, victory, end });
   useLayoutEffect(() => { live.current = { phase, panel, victory, end }; });
 
-  const begin = useCallback((cfg: RunConfig) => {
-    const e = window.__ringleader?.engine;
-    if (!e) return;
+  /** Clear the menus away: a show is starting. */
+  const curtain = useCallback((cfg: RunConfig) => {
     audio.unlock();
     lastCfg.current = cfg;
     setEnd(null); setVictory(false); setDraft(null); setPanel(null);
     (document.activeElement as HTMLElement | null)?.blur?.();
+  }, []);
+  const begin = useCallback((cfg: RunConfig) => {
+    const e = window.__ringleader?.engine;
+    if (!e) return;
+    party.leave(); // a show of your own
+    curtain(cfg);
     saveRun(null); setKept(null);
     e.startRun(cfg);
     if (cfg.tutorial) setSave((s) => ({ ...s, seenTutorial: true }));
-  }, []);
+  }, [curtain]);
   const play = useCallback(() => {
     const s = getSave();
-    begin({ char: s.char, ribbon: s.ribbon, billing: s.billing, pool: unlockedProps(s), seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], tutorial: !s.seenTutorial });
+    begin({ char: s.char, ribbon: s.ribbon, look: s.look, billing: s.billing, pool: unlockedProps(s), seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], held: carried(s), tutorial: !s.seenTutorial });
   }, [begin]);
   const carryOn = useCallback(() => {
     const e = window.__ringleader?.engine, run = loadRun();
     if (!e || !run) { setKept(null); return; }
-    audio.unlock();
-    lastCfg.current = run.cfg;
-    setEnd(null); setVictory(false); setDraft(null); setPanel(null);
-    (document.activeElement as HTMLElement | null)?.blur?.();
+    party.leave();
+    // They may have changed in the dressing room since.
+    run.cfg = { ...run.cfg, ribbon: getSave().ribbon, look: getSave().look };
+    curtain(run.cfg);
     e.resumeRun(run);
-  }, []);
+  }, [curtain]);
   const playDaily = useCallback(() => begin(dailyConfig(dailyFor(), getSave())), [begin]);
-  const replay = useCallback(() => {
-    // The daily keeps its seed on retry. Anything else gets a new shuffle and any fresh unlocks.
-    if (lastCfg.current?.daily) begin({ ...lastCfg.current, ribbon: getSave().ribbon }); else play();
-  }, [begin, play]);
   const toMenu = useCallback(() => {
-    setEnd(null); setVictory(false); setDraft(null); setPanel(null);
+    const w = party.get(), back = !w.showing && w.status === 'lobby' && !!live.current.end?.summary.party;
+    setEnd(null); setVictory(false); setDraft(null); setPanel(back ? 'worlds' : null);
+    if (w.showing) party.leave();
     window.__ringleader?.engine.quit();
   }, []);
+  const replay = useCallback(() => {
+    const w = party.get();
+    if (w.showing || (live.current.end?.summary.party && w.status === 'lobby')) {
+      // only the host starts shows, and for everyone
+      if (w.host && w.members.length > 1) party.start(); else if (w.host) toMenu();
+      return;
+    }
+    // The daily keeps its seed on retry. Anything else gets a new shuffle and any fresh unlocks.
+    if (lastCfg.current?.daily) begin({ ...lastCfg.current, ribbon: getSave().ribbon, look: getSave().look }); else play();
+  }, [begin, play, toMenu]);
 
   // Keyboard. Registered before the engine exists so that one Escape press cannot both pause and resume.
   useEffect(() => {
@@ -107,16 +124,18 @@ export function App() {
     const off = e.on((ev: EngineEvent) => {
       if (ev.type === 'phase') {
         setPhase(ev.phase);
+        if (ev.phase === 'attract' && party.get().showing) party.leave(); // the show broke down here
         if (ev.phase === 'attract') { audio.music('menu'); setKept(loadRun()); }
         else if (ev.phase === 'draft') audio.music('draft');
         else if (ev.phase === 'dying') audio.music('none');
         else if (ev.phase === 'over') audio.music('menu');
         if (ev.phase !== 'draft') setDraft(null);
-      } else if (ev.type === 'draft') setDraft({ options: ev.options, rerolls: ev.rerolls, deal: ++deal });
+      } else if (ev.type === 'draft') { setVictory(false); setDraft({ options: ev.options, rerolls: ev.rerolls, deal: ++deal }); }
       else if (ev.type === 'victory') setVictory(true);
       else if (ev.type === 'checkpoint') saveRun(ev.run);
       else if (ev.type === 'runEnd') {
-        saveRun(null); setKept(null);
+        if (!ev.summary.party) { saveRun(null); setKept(null); }
+        party.ended();
         const result = applyRun(getSave(), ev.summary);
         setSave(result.save);
         setVictory(false);
@@ -141,7 +160,14 @@ export function App() {
 
   // settings can erase or replace the career, so look again when a panel closes
   useEffect(() => { if (!panel) { setKept(loadRun()); setInvite(null); } }, [panel]);
-  useEffect(clearInvite, []);
+  useEffect(() => {
+    party.onShow = curtain;
+    party.onLost = () => { setEnd(null); setVictory(false); setDraft(null); setPanel('worlds'); window.__ringleader?.engine.quit(); };
+    const code = readWorld();
+    if (code) void party.join(code);
+    clearInvite();
+  }, [curtain]);
+  useEffect(() => { party.refresh(); }, [save.char, save.ribbon, save.look, save.held, save.items]);
 
   const onSettings = useCallback((next: Settings) => {
     setSave((s) => ({ ...s, settings: next }));
@@ -156,11 +182,11 @@ export function App() {
       <canvas ref={canvas} className="stage" aria-label="The circus ring" />
       {engine && menu && <Title save={save} hidden={!!panel} onPlay={play} kept={kept} onContinue={carryOn} open={setPanel} />}
       {engine && !menu && !end && <Hud engine={engine} quiet={phase === 'draft' || victory} held={phase === 'paused'} />}
-      {engine && phase === 'draft' && draft && <Draft key={draft.deal} {...draft} onPick={(id) => engine.pickProp(id)} onReroll={() => engine.reroll()} />}
-      {engine && phase === 'paused' && !victory && !end && <PauseMenu hidden={!!panel} restartKey={restartKeyFree(save.settings)} onResume={() => engine.resume()} onRestart={replay} onSettings={() => setPanel('settings')} onQuit={toMenu} />}
-      {engine && victory && !end && <Victory score={engine.hud.score} onChoose={(go) => { setVictory(false); engine.encore(go); }} />}
-      {end && <EndScreen {...end} hidden={!!panel} onReplay={replay} onMenu={toMenu} />}
-      {panel && <Panel id={panel} save={save} onClose={() => setPanel(null)} onSettings={onSettings} onDaily={playDaily} dailyNote={invite?.note} />}
+      {engine && phase === 'draft' && draft && <Draft key={draft.deal} {...draft} onPick={(id) => engine.pickProp(id)} company={!!company} onReroll={() => engine.reroll()} />}
+      {engine && phase === 'paused' && !victory && !end && <PauseMenu hidden={!!panel} company={company} restartKey={restartKeyFree(save.settings)} onResume={() => engine.resume()} onRestart={replay} onSettings={() => setPanel('settings')} onQuit={toMenu} />}
+      {engine && victory && !end && <Victory score={engine.hud.score} waiting={company === 'guest'} onChoose={(go) => { setVictory(false); engine.encore(go); }} />}
+      {end && <EndScreen {...end} hidden={!!panel} company={end.summary.party && world.status === 'lobby' ? (world.host ? 'host' : 'guest') : null} onReplay={replay} onMenu={toMenu} />}
+      {panel && <Panel id={panel} save={save} onClose={() => setPanel(null)} onSettings={onSettings} onDaily={playDaily} onStartWorld={() => party.start()} dailyNote={invite?.note} />}
     </div>
   );
 }
