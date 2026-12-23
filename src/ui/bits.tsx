@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { audio } from '../audio/audio';
 import { drawEmblem, drawHat, drawPortrait, drawPropIcon } from '../art/index';
 import type { CharacterId, CritterKind, PropId } from '../types';
@@ -7,7 +7,7 @@ import { getSave } from '../meta/save';
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 export const calm = () => getSave().settings.reducedFx || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function Btn({ className = '', onClick, sound = 'click', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { sound?: 'click' | 'card' | 'none' }) {
+export function Btn({ className = '', onClick, sound = 'click', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { sound?: 'click' | 'card' | 'none'; ref?: Ref<HTMLButtonElement> }) {
   return (
     <button type="button" className={`btn ${className}`} {...rest}
       onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !rest.disabled) audio.play('hover'); }}

@@ -10,10 +10,10 @@ import { RingDemo } from './RingDemo';
 import { SettingsPanel } from './Settings';
 import type { PanelId } from './Title';
 
-interface Props { id: PanelId; save: Save; onClose: () => void; onSettings: (s: Settings) => void; onDaily: () => void }
+interface Props { id: PanelId; save: Save; onClose: () => void; onSettings: (s: Settings) => void; onDaily: () => void; dailyNote?: string }
 const TITLES: Record<PanelId, string> = { daily: 'Daily show', dressing: 'Dressing room', collection: 'Collection', stats: 'Stats', how: 'How to play', settings: 'Settings' };
 
-export function Panel({ id, save, onClose, onSettings, onDaily }: Props) {
+export function Panel({ id, save, onClose, onSettings, onDaily, dailyNote }: Props) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const from = document.activeElement as HTMLElement | null;
@@ -29,7 +29,7 @@ export function Panel({ id, save, onClose, onSettings, onDaily }: Props) {
           <Btn className="close" onClick={onClose} aria-label="Close">Back</Btn>
         </header>
         <div className="poster-body">
-          {id === 'daily' && <DailyPanel save={save} onGo={onDaily} />}
+          {id === 'daily' && <DailyPanel save={save} onGo={onDaily} note={dailyNote} />}
           {id === 'dressing' && <Dressing save={save} />}
           {id === 'collection' && <Collection save={save} />}
           {id === 'stats' && <Stats save={save} />}
@@ -41,12 +41,13 @@ export function Panel({ id, save, onClose, onSettings, onDaily }: Props) {
   );
 }
 
-function DailyPanel({ save, onGo }: { save: Save; onGo: () => void }) {
+function DailyPanel({ save, onGo, note }: { save: Save; onGo: () => void; note?: string }) {
   const d = dailyFor(), rec = save.daily[d.date], streak = dailyStreak(save), c = CHARACTERS[d.char];
   const [y, m, day] = d.date.split('-').map(Number);
   const when = new Date(y, m - 1, day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   return (
     <div className="daily">
+      {note && <p className="daily-note" role="status">{note}</p>}
       <div className="daily-star"><Portrait kind={d.char} size={190} live /></div>
       <div className="daily-bill">
         <p className="lede">{when}. One night only, same show for everyone.</p>

@@ -31,7 +31,7 @@ Keys can be rebound in settings.
 - `src/engine/bot.ts`: plays the show behind the menu, and the balance test.
 - `src/art/`: every critter, character, icon and the big top, drawn in canvas code.
 - `src/audio/`: synthesised sound effects and generative circus music.
-- `src/meta/`: save data, feats, unlocks, daily show.
+- `src/meta/`: save data, feats, unlocks, daily show, score sharing.
 - `src/ui/`: React menus, HUD and end screens.
 - `tools/share-art/`: draws the link preview and app icons in `public/` from the game's art. Run `npm run dev` and open `/tools/share-art/` to redo them.
 
