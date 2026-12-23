@@ -33,5 +33,6 @@ Keys can be rebound in settings.
 - `src/audio/`: synthesised sound effects and generative circus music.
 - `src/meta/`: save data, feats, unlocks, daily show.
 - `src/ui/`: React menus, HUD and end screens.
+- `tools/share-art/`: draws the link preview and app icons in `public/` from the game's art. Run `npm run dev` and open `/tools/share-art/` to redo them.
 
 `npm run balance -- 40 barnaby` has the bot play 40 headless runs and prints how far it got.
