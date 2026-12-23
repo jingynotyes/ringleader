@@ -15,9 +15,9 @@ concurrency:
 jobs:
   # Builds the app without signing it, opens it in a simulated iPhone, and keeps a picture of what came up.
   build:
-    # Machines with Xcode 27 are often all taken, and a job that waits 15 minutes for one is cancelled.
-    runs-on: macos-26
-    timeout-minutes: 40
+    # GitHub cancels a job that waits 15 minutes for a machine, and its Apple silicon Macs are often all taken.
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,14 +30,14 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build | tail -40
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO build | tail -40
       - name: Open it in a simulator
         run: |
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r in json.load(sys.stdin)['devices'].values() for d in r if d['name'].startswith('iPhone') and 'Pro' in d['name']))")
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Release-iphonesimulator/App.app
           xcrun simctl launch "$id" io.github.jingynotyes.ringleader
-          sleep 25
+          sleep 60
           xcrun simctl io "$id" screenshot launch.png
           xcrun simctl spawn "$id" launchctl list | grep io.github.jingynotyes.ringleader
       - uses: actions/upload-artifact@v4
