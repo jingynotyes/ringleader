@@ -81,7 +81,7 @@
   .title-nav .line { min-height: 34px; padding-block: 2px; }
   .title-foot, .title-go { gap: 6px; }
 }
-@media (max-height: 680px) and (min-width: 701px) {
+@media (max-height: 780px) and (min-width: 701px) {
   .title-nav { display: grid; grid-template-columns: auto auto; justify-items: start; column-gap: 26px; }
 }
 @media (max-height: 520px) {

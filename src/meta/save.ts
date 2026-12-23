@@ -4,7 +4,7 @@ import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, FAME_CAP, HANDS, HELD, H
 import { FEATS, FEAT_BY_ID, type Feat, type Lifetime } from './feats';
 import type { Look, LookSlot } from '../types';
 import { LOOKS, LOOK_SLOTS, PLAIN } from '../content';
-import { validName } from './names';
+import { validName } from './username';
 
 const KEY = 'ringleader.save';
 const VERSION = 1;
@@ -41,7 +41,7 @@ export interface Save {
   runs: RunLog[];
   settings: Settings;
   seenTutorial: boolean;
-  /** Signed up for the leaderboard. The key is what lets this career, and no other, change its scores there. */
+  /** The leaderboard account this career is logged in to. The key stands in for the password. */
   rider: { key: string; name: string } | null;
 }
 
@@ -170,7 +170,7 @@ export function setSave(next: Save | ((s: Save) => Save)): Save {
 }
 export const useSave = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, getSave);
 /** Wipes progress but keeps settings: nobody wants to rebind keys as punishment.
- *  The leaderboard name stays too, or its scores could never be taken down. */
+ *  The leaderboard account stays logged in too: it has its own way out. */
 export const resetSave = () => { saveRun(null); return setSave((s) => ({ ...freshSave(), settings: s.settings, rider: s.rider })); };
 
 // ---- the run in progress ----

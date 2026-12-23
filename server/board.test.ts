@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, expect, it } from 'vitest';
-import { FIRST, LAST, randomName, validName } from '../src/meta/names';
 import { handle, type Env } from './board';
+import { CORE } from './blocked';
+import { isRude } from './filter';
 
 const NOW = Date.parse('2026-12-23T16:00:00Z'), TODAY = '2026-12-23';
 const key = (n: number) => n.toString(16).padStart(32, '0');
@@ -24,8 +25,10 @@ async function call(path: string, body: unknown, now = NOW) {
   const r = await handle(new Request('https://board.test' + path, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }), env, now);
   return { status: r.status, body: await r.json() };
 }
-const show = (n: number, score: number, more = {}) => ({ key: key(n), name: 'Velvet Walrus', day: TODAY, score, act: 4, char: 'barnaby', billing: 0, ...more });
-beforeEach(() => { env = { DB: memoryD1() }; });
+const show = (n: number, score: number, more = {}) => ({ key: key(n), day: TODAY, score, act: 4, char: 'barnaby', billing: 0, ...more });
+const PASS = 'a'.repeat(64), OTHER = 'b'.repeat(64);
+const join = (n: number, name = `Rider${n}`, pass = PASS) => call('/account', { key: key(n), name, pass });
+beforeEach(async () => { env = { DB: memoryD1() }; for (let i = 1; i <= 3; i++) await join(i); });
 
 it('ranks players by their best score, the earlier one first on a tie', async () => {
   await call('/score', show(1, 500));
@@ -45,6 +48,7 @@ it('keeps the boards apart', async () => {
 });
 
 it('lists 50 and still tells number 60 where they are', async () => {
+  for (let i = 4; i <= 60; i++) await join(i);
   for (let i = 1; i <= 60; i++) await call('/score', show(i, 10_000 - i));
   const { body } = await call('/board', { day: TODAY, key: key(60) });
   expect(body.top).toHaveLength(50);
@@ -58,7 +62,7 @@ it('never gives out a key or an id', async () => {
 });
 
 it('refuses what the game would never send', async () => {
-  for (const bad of [{ name: 'Rude Word' }, { name: 'Velvet' }, { key: 'x' }, { score: 0 }, { score: 1.5 }, { score: '9' }, { score: 1e15 }, { act: -1 }, { char: '<b>' }, { billing: 'x' },
+  for (const bad of [{ key: 'x' }, { score: 0 }, { score: 1.5 }, { score: '9' }, { score: 1e15 }, { act: -1 }, { char: '<b>' }, { billing: 'x' },
     { day: 'forever' }, { day: '2026-12-21' }, { day: '2026-12-25' }, { day: '2026-13-01' }]) expect((await call('/score', show(1, 500, bad))).status, JSON.stringify(bad)).toBe(400);
   expect((await call('/score', '{')).status).toBe(400);
   expect((await call('/score', 'null')).status).toBe(400);
@@ -71,11 +75,49 @@ it('takes a daily score from any time zone where the show is on', async () => {
   for (const day of ['2026-12-22', '2026-12-24']) expect((await call('/score', show(1, 5, { day }))).status).toBe(200);
 });
 
-it('renames and forgets a player, and nobody else', async () => {
+it('takes scores only from someone who is logged in', async () => {
+  expect((await call('/score', { ...show(1, 500), key: key(99) })).status).toBe(401);
+});
+
+it('gives each name to one player, however it is written', async () => {
+  await join(4, 'Dizzy_Otter');
+  for (const name of ['Dizzy_Otter', 'dizzyotter', 'DIZZY__OTTER']) expect(await join(5, name)).toMatchObject({ status: 409, body: { error: 'taken' } });
+  expect((await join(4, 'DizzyOtter')).status).toBe(200); // their own
+});
+
+it('refuses names that are badly formed or rude, on a change too', async () => {
+  for (const name of ['ab', '1abc', 'has space', 'a'.repeat(17), 'naïve', '<b>hi', 7, null]) expect(await join(5, name as string), String(name)).toMatchObject({ status: 400 });
+  expect(await join(5, CORE[0])).toMatchObject({ status: 422, body: { error: 'rude' } });
+  expect((await join(1, CORE[0])).status).toBe(422);
+  expect((await call('/score', show(1, 5))).body.you.name).toBe('Rider1');
+});
+
+it('logs in on another device with the right password only', async () => {
+  await call('/score', show(1, 500));
+  const login = (name: string, pass: string) => call('/login', { key: key(50), name, pass });
+  const wrong = await login('Rider1', OTHER);
+  expect(wrong.status).toBe(403);
+  expect(await login('Nobody', PASS)).toEqual(wrong);
+  expect(await login('rider1', PASS)).toMatchObject({ status: 200, body: { name: 'Rider1' } });
+  expect((await call('/score', show(50, 900))).body.you).toMatchObject({ name: 'Rider1', score: 900, count: 1 });
+  await call('/logout', { key: key(50) });
+  expect((await call('/score', show(50, 950))).status).toBe(401);
+  expect((await call('/score', show(1, 950))).status).toBe(200);
+});
+
+it('changes a password', async () => {
+  await join(1, 'Rider1', OTHER);
+  expect((await call('/login', { key: key(50), name: 'Rider1', pass: PASS })).status).toBe(403);
+  expect((await call('/login', { key: key(50), name: 'Rider1', pass: OTHER })).status).toBe(200);
+});
+
+it('deletes one account whole, on every device, and frees its name', async () => {
   await call('/score', show(1, 500)); await call('/score', show(2, 400));
-  await call('/rename', { key: key(1), name: 'Dizzy Otter' });
+  await call('/login', { key: key(50), name: 'Rider2', pass: PASS });
   await call('/forget', { key: key(2) });
-  expect((await call('/board', { day: TODAY })).body.top).toMatchObject([{ name: 'Dizzy Otter', score: 500 }]);
+  expect((await call('/board', { day: TODAY })).body.top).toMatchObject([{ name: 'Rider1', score: 500 }]);
+  expect((await call('/score', show(50, 5))).status).toBe(401);
+  expect((await join(7, 'Rider2')).status).toBe(200);
 });
 
 it('slows down a flood', async () => {
@@ -84,7 +126,28 @@ it('slows down a flood', async () => {
   expect((await call('/board', { day: TODAY })).status).toBe(200);
 });
 
-it('only makes names it accepts', () => {
-  expect(new Set([...FIRST, ...LAST]).size).toBe(FIRST.length + LAST.length);
-  for (let i = 0; i < 200; i++) expect(validName(randomName())).toBe(true);
+it('slows down password guessing on one account', async () => {
+  const seen: string[] = [];
+  env.LOGIN = { limit: async ({ key: k }) => { seen.push(k); return { success: false }; } };
+  expect((await call('/login', { key: key(50), name: 'Rider_1', pass: PASS })).status).toBe(429);
+  expect(seen).toEqual(['rider1']);
+});
+
+it('sees through disguises', () => {
+  const digit: Record<string, string> = { a: '4', e: '3', i: '1', o: '0', s: '5', t: '7' };
+  const disguises: ((w: string) => string)[] = [
+    (w) => w, (w) => w.toUpperCase(), (w) => 'Mr_' + w, (w) => w + '69', (w) => [...w].join('_'), (w) => [...w].reverse().join(''),
+    (w) => w.replace(/[aeiost]/g, (c) => digit[c]), (w) => w.replace(/[aeiou]/, '_'), (w) => w.replace(/[aeiou]/, '8'),
+    (w) => w[0].repeat(4) + w.slice(1), (w) => w[0] + w[1].repeat(4) + w.slice(2), (w) => w[0] + w[2] + w[1] + w.slice(3), (w) => w.replace(/u/, 'v'),
+  ];
+  disguises.forEach((d, i) => expect(CORE.filter((w) => !isRude(d(w))).length, `disguise ${i}`).toBe(0));
+});
+
+it('leaves innocent names alone', () => {
+  const fine = 'Mason DragonSlayer99 CoolKid2012 BassPlayer PixelFox Night_Knight GrassHopper ButterCup TitanMax Cassidy Nigel Hancock Peacock Dickens SniperWolf SkyScraper Essex Scunthorpe Hitchcock Kung_Fu Bubbles123 Isabella Rapunzel Priya Mohammed Nguyen Fatima Sukhdeep Naruto Minecrafter Analise Titus Phoebe Result Prepared Trapper Grape_Soda Class_Clown Dragging BadmintonPro';
+  expect(fine.split(' ').filter(isRude)).toEqual([]);
+});
+
+it('refuses phone numbers and staff names', () => {
+  for (const n of ['Call5551234', 'Admin', 'The_Ringleader', 'M0derator']) expect(isRude(n), n).toBe(true);
 });

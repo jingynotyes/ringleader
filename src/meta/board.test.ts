@@ -1,20 +1,21 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { RunSummary } from '../types';
 import { BILLINGS } from '../content';
-import { bests, ordinal, retire, ride, submit } from './board';
+import { bests, changeAccount, deleteAccount, logIn, logOut, ordinal, signUp, submit } from './board';
 import { exportCode, freshSave, getSave, importCode, parseSave, resetSave, setSave } from './save';
 
-const rider = { key: 'a'.repeat(32), name: 'Velvet Walrus' };
+const rider = { key: 'a'.repeat(32), name: 'VelvetWalrus' };
 const run = (score: number, more = {}) => ({ score, act: 3, char: 'barnaby', billing: 0, daily: null, ...more }) as RunSummary;
-let sent: { path: string; score?: number; name?: string }[], up: boolean;
+let sent: { path: string; key: string; score?: number; name?: string; pass?: string }[], up: boolean, refuse: number;
 beforeEach(() => {
-  sent = []; up = true;
+  sent = []; up = true; refuse = 0;
   setSave({ ...freshSave(), rider });
   vi.stubGlobal('fetch', async (url: string, o: { body: string }) => {
     if (!up) throw new TypeError('offline');
     const b = JSON.parse(o.body);
     sent.push({ path: url, ...b });
-    return Response.json({ you: { rank: 1, count: 1, score: b.score } });
+    if (refuse) return Response.json({ error: 'rude' }, { status: refuse });
+    return Response.json({ name: 'VelvetWalrus', you: { rank: 1, count: 1, score: b.score } });
   });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -36,16 +37,43 @@ it('keeps the best score played offline and sends it once the server is back', a
   expect(sent.map((s) => s.score)).toEqual([300]);
 });
 
-it('stays signed up when leaving did not get through', async () => {
+it('stays logged in when leaving or a change did not get through', async () => {
   up = false;
-  await expect(retire()).rejects.toThrow();
-  expect(getSave().rider).toEqual(rider);
-  await expect(ride('Dizzy Otter')).rejects.toThrow();
+  for (const f of [deleteAccount, logOut, () => changeAccount('DizzyOtter', 'secret1')]) await expect(f()).rejects.toThrow();
   expect(getSave().rider).toEqual(rider);
   up = true;
-  await ride('Dizzy Otter');
-  expect(getSave().rider!.name).toBe('Dizzy Otter');
-  await retire();
+  await changeAccount('DizzyOtter', 'secret1');
+  expect(getSave().rider).toEqual({ ...rider, name: 'DizzyOtter' });
+  await deleteAccount();
+  expect(getSave().rider).toBeNull();
+});
+
+it('never sends the password, and makes the same thing of it on every device', async () => {
+  setSave(freshSave());
+  await signUp('Velvet_Walrus', 'hunter22');
+  const [first] = sent;
+  expect(first.pass).toMatch(/^[0-9a-f]{64}$/);
+  expect(JSON.stringify(sent)).not.toContain('hunter22');
+  expect(getSave().rider).toEqual({ key: first.key, name: 'Velvet_Walrus' });
+  setSave(freshSave());
+  await logIn('velvetwalrus', 'hunter22');
+  expect(sent[1].pass).toBe(first.pass);
+  expect(sent[1].key).not.toBe(first.key);
+  expect(getSave().rider!.name).toBe('VelvetWalrus'); // as the server spells it
+});
+
+it('stays out when the server refuses the name', async () => {
+  setSave(freshSave()); refuse = 422;
+  await expect(signUp('Whatever', 'hunter22')).rejects.toMatchObject({ why: 'rude' });
+  expect(getSave().rider).toBeNull();
+});
+
+it('logs out here when the account was deleted elsewhere', async () => {
+  refuse = 401;
+  expect(await submit(run(50))).toBeNull();
+  expect(getSave().rider).toBeNull();
+  setSave((s) => ({ ...s, rider }));
+  await logOut();
   expect(getSave().rider).toBeNull();
 });
 
