@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Engine } from '../engine/engine';
 import { audio } from '../audio/audio';
-import type { DraftOption, EngineApi, EngineEvent, Phase, RunConfig, RunSummary, Settings } from '../types';
-import { applyRun, getSave, setSave, unlockedProps, useSave, type RunResult } from '../meta/save';
+import type { DraftOption, EngineApi, EngineEvent, Phase, RunConfig, RunSave, RunSummary, Settings } from '../types';
+import { applyRun, getSave, loadRun, saveRun, setSave, unlockedProps, useSave, type RunResult } from '../meta/save';
 import { dailyConfig, dailyFor } from '../meta/daily';
 import { Title, type PanelId } from './Title';
 import { Panel } from './Panel';
@@ -23,6 +23,7 @@ export function App() {
   const [victory, setVictory] = useState(false);
   const [end, setEnd] = useState<{ summary: RunSummary; result: RunResult } | null>(null);
   const [panel, setPanel] = useState<PanelId | null>(null);
+  const [kept, setKept] = useState<RunSave | null>(loadRun);
   const lastCfg = useRef<RunConfig | null>(null);
   // Listeners registered once read the latest state from here.
   const live = useRef({ phase, panel, victory, end });
@@ -35,6 +36,7 @@ export function App() {
     lastCfg.current = cfg;
     setEnd(null); setVictory(false); setDraft(null); setPanel(null);
     (document.activeElement as HTMLElement | null)?.blur?.();
+    saveRun(null); setKept(null);
     e.startRun(cfg);
     if (cfg.tutorial) setSave((s) => ({ ...s, seenTutorial: true }));
   }, []);
@@ -42,6 +44,15 @@ export function App() {
     const s = getSave();
     begin({ char: s.char, ribbon: s.ribbon, billing: s.billing, pool: unlockedProps(s), seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], tutorial: !s.seenTutorial });
   }, [begin]);
+  const carryOn = useCallback(() => {
+    const e = window.__ringleader?.engine, run = loadRun();
+    if (!e || !run) { setKept(null); return; }
+    audio.unlock();
+    lastCfg.current = run.cfg;
+    setEnd(null); setVictory(false); setDraft(null); setPanel(null);
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    e.resumeRun(run);
+  }, []);
   const playDaily = useCallback(() => begin(dailyConfig(dailyFor(), getSave())), [begin]);
   const replay = useCallback(() => {
     // The daily keeps its seed on retry. Anything else gets a new shuffle and any fresh unlocks.
@@ -86,14 +97,16 @@ export function App() {
     const off = e.on((ev: EngineEvent) => {
       if (ev.type === 'phase') {
         setPhase(ev.phase);
-        if (ev.phase === 'attract') audio.music('menu');
+        if (ev.phase === 'attract') { audio.music('menu'); setKept(loadRun()); }
         else if (ev.phase === 'draft') audio.music('draft');
         else if (ev.phase === 'dying') audio.music('none');
         else if (ev.phase === 'over') audio.music('menu');
         if (ev.phase !== 'draft') setDraft(null);
       } else if (ev.type === 'draft') setDraft({ options: ev.options, rerolls: ev.rerolls, deal: ++deal });
       else if (ev.type === 'victory') setVictory(true);
+      else if (ev.type === 'checkpoint') saveRun(ev.run);
       else if (ev.type === 'runEnd') {
+        saveRun(null); setKept(null);
         const result = applyRun(getSave(), ev.summary);
         setSave(result.save);
         setVictory(false);
@@ -116,6 +129,9 @@ export function App() {
 
   useEffect(() => { if (phase !== 'attract' || engine) audio.duck(phase === 'paused' && !victory); }, [phase, victory, engine]);
 
+  // settings can erase or replace the career, so look again when a panel closes
+  useEffect(() => { if (!panel) setKept(loadRun()); }, [panel]);
+
   const onSettings = useCallback((next: Settings) => {
     setSave((s) => ({ ...s, settings: next }));
     window.__ringleader?.engine.applySettings(next);
@@ -127,7 +143,7 @@ export function App() {
   return (
     <div className={`app${still ? ' still' : ''}`}>
       <canvas ref={canvas} className="stage" aria-label="The circus ring" />
-      {engine && menu && <Title save={save} hidden={!!panel} onPlay={play} open={setPanel} />}
+      {engine && menu && <Title save={save} hidden={!!panel} onPlay={play} kept={kept} onContinue={carryOn} open={setPanel} />}
       {engine && !menu && !end && <Hud engine={engine} quiet={phase === 'draft' || victory} held={phase === 'paused'} />}
       {engine && phase === 'draft' && draft && <Draft key={draft.deal} {...draft} onPick={(id) => engine.pickProp(id)} onReroll={() => engine.reroll()} />}
       {engine && phase === 'paused' && !victory && !end && <PauseMenu hidden={!!panel} onResume={() => engine.resume()} onRestart={replay} onSettings={() => setPanel('settings')} onQuit={toMenu} />}

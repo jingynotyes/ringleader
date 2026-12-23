@@ -1,10 +1,54 @@
 import { useEffect, useState } from 'react';
 import type { Action, Settings } from '../types';
-import { DEFAULT_SETTINGS, resetSave } from '../meta/save';
+import { DEFAULT_SETTINGS, canStore, exportCode, importCode, resetSave } from '../meta/save';
 import { audio } from '../audio/audio';
 import { Btn, keyName } from './bits';
 
 const ACTIONS: [Action, string][] = [['up', 'Up'], ['left', 'Left'], ['down', 'Down'], ['right', 'Right'], ['dash', 'Dash'], ['pause', 'Pause']];
+
+/** Saving is automatic; this is for moving a career to another browser or keeping a spare. */
+function Progress() {
+  const [say, setSay] = useState('');
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const load = (t: string) => {
+    const ok = importCode(t);
+    audio.play(ok ? 'unlock' : 'honk');
+    setSay(ok ? 'Loaded. Welcome back.' : 'That is not a Ringleader save code.');
+    if (ok) { setOpen(false); setText(''); }
+  };
+  const copy = () => {
+    const code = exportCode();
+    const manual = () => { setText(code); setOpen(true); setSay('Copy the code from the box below.'); };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => setSay('Copied. Paste it somewhere safe.'), manual); else manual();
+  };
+  const file = () => {
+    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([exportCode()], { type: 'text/plain' }));
+    a.href = url; a.download = 'ringleader-save.txt'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setSay('Saved to your downloads.');
+  };
+  return (
+    <section className="progress">
+      <h3>Your progress</h3>
+      <p>{canStore ? 'Saves by itself in this browser. To play somewhere else, take a save code with you.' : 'This browser is blocking saves. Copy a save code before you leave.'}</p>
+      <div className="row">
+        <Btn className="slab small" onClick={copy}>Copy save code</Btn>
+        <Btn className="slab small alt" onClick={file}>Download save</Btn>
+        <Btn className="text" onClick={() => { setOpen(!open); setSay(''); }} aria-expanded={open}>Load a save</Btn>
+      </div>
+      {open && <div className="load">
+        <textarea id="save-code" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a save code here" aria-label="Save code" spellCheck={false} rows={3} />
+        <div className="row">
+          <Btn className="slab small" disabled={!text.trim()} onClick={() => load(text)}>Load it</Btn>
+          <label className="text pick">Or pick a save file<input type="file" accept=".txt,text/plain" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(load, () => setSay('Could not read that file.')); e.target.value = ''; }} /></label>
+        </div>
+        <p className="hint">Loading replaces the progress in this browser.</p>
+      </div>}
+      <p className="hint" role="status">{say}</p>
+    </section>
+  );
+}
 
 export function SettingsPanel({ settings: s, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
   const [waiting, setWaiting] = useState<Action | null>(null);
@@ -70,6 +114,7 @@ export function SettingsPanel({ settings: s, onChange }: { settings: Settings; o
         {sure && <div className="confirm" role="alert"><p>Tickets, records, everyone you hired. All of it, gone.</p>
           <div className="row"><Btn className="slab small" onClick={() => { resetSave(); setSure(false); setNote('Who are you again?'); }}>Erase it</Btn><Btn className="text" onClick={() => setSure(false)}>Keep it</Btn></div></div>}
       </section>
+      <Progress />
     </div>
   );
 }

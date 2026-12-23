@@ -75,7 +75,12 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
         flag('combo', 'hot', h.combo >= 5);
       }
       scale('comboBar', h.comboT);
-      scale('dash', h.dash);
+      put('dash', Math.round(h.dash * 200) / 200, (v) => {
+        const was = Number(root.current?.style.getPropertyValue('--dash') || 1);
+        root.current?.style.setProperty('--dash', String(v));
+        root.current?.style.setProperty('--lamps', String(Math.floor(v * 7)));
+        if (v < was - 0.4 && !calm()) el.current.dash?.animate([{ transform: 'translateY(9px) scaleY(.94)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+      });
       flag('root', 'dash-ready', h.dash >= 1);
       text('tickets', fmt(h.tickets));
       put('hats', h.hats * 100 + h.maxHats, () => setHats([h.hats, h.maxHats]));
@@ -103,10 +108,10 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
       <div className="hud-combo" ref={slot('combo')}><b ref={slot('comboN')}>×2</b><span>combo</span><div className="hud-drain"><i ref={slot('comboBar')} /></div></div>
 
       <div className="hud-body">
+        <div className="striker" ref={slot('dash')} role="img" aria-label="Dash charge"><Striker /><span>Dash</span></div>
         <div key={hurt} className={`hud-hats${hurt ? ' ouch' : ''}`} role="img" aria-label={`${hats[0]} hats left`}>
           {Array.from({ length: Math.min(9, Math.max(hats[0], hats[1])) }, (_, i) => <Hat key={i} size={40} className={i < hats[0] ? '' : 'gone'} />)}
         </div>
-        <div className="hud-dash"><span>Dash</span><div><i ref={slot('dash')} /></div></div>
       </div>
       <div className="hud-props">
         {owned.map((id) => {
@@ -130,10 +135,25 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
         {note && <div key={note.key} className={`note ${note.kind}`}><h3>{note.name}</h3><p>{note.blurb}</p></div>}
         {coach && !note && <p key={coach} className="coach">{coach}</p>}
       </div>
-      <button type="button" className="hud-touch" tabIndex={-1} aria-label="Dash" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); engine.dash(); }}>Dash</button>
+      <button type="button" className="hud-touch" tabIndex={-1} aria-label="Dash" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); engine.dash(); }}><i /><span>Dash</span></button>
     </div>
   );
 }
+
+/** The dash gauge: a carnival high striker. The puck climbs the tower as the dash recharges and rings the bell when it's ready. */
+const Striker = memo(function Striker() {
+  return (
+    <svg viewBox="0 0 74 168" width="74" height="168" aria-hidden="true">
+      <path className="s-burst" d="M37 0l5 12 11-8-3 13 14-1-10 9 13 5-13 5 10 9-14-1 3 13-11-8-5 12-5-12-11 8 3-13-14 1 10-9-13-5 13-5-10-9 14 1-3-13 11 8z" />
+      <path d="M12 164l8-20h34l8 20z" fill="#b82a26" stroke="#1a1230" strokeWidth="4" strokeLinejoin="round" />
+      <rect x="21" y="40" width="32" height="108" fill="#fff0cf" stroke="#1a1230" strokeWidth="4" />
+      {Array.from({ length: 7 }, (_, i) => <rect key={i} className="s-lamp" style={{ '--i': i } as React.CSSProperties} x="25" y={130 - i * 14.6} width="24" height="12" fill={['#58b9e8', '#58b9e8', '#7fe0c0', '#7fe0c0', '#ffb81f', '#ffb81f', '#f0432f'][i]} />)}
+      <rect x="34" y="42" width="6" height="104" fill="#1a1230" />
+      <g className="s-puck"><rect x="15" y="134" width="44" height="13" rx="3" fill="#f0432f" stroke="#1a1230" strokeWidth="4" /><rect x="20" y="138" width="34" height="3" fill="#ff86a5" /></g>
+      <g className="s-bell"><path d="M19 38c0-12 6-21 18-21s18 9 18 21z" fill="#ffb81f" stroke="#1a1230" strokeWidth="4" strokeLinejoin="round" /><path d="M27 33c0-6 3-10 7-11" fill="none" stroke="#fff0cf" strokeWidth="4" strokeLinecap="round" /><circle cx="37" cy="14" r="4.500" fill="#f0432f" stroke="#1a1230" strokeWidth="3" /></g>
+    </svg>
+  );
+});
 
 const tier = (m: number) => (m <= 0 ? 0 : m < 2 ? 1 : m < 5 ? 2 : m < 8 ? 3 : m < 14 ? 4 : 5);
 const multText = (m: number) => (Number.isInteger(m) ? fmt(m) : m.toFixed(1));

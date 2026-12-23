@@ -3,7 +3,6 @@ import { Btn, CountUp } from './bits';
 
 export function PauseMenu({ hidden, onResume, onRestart, onSettings, onQuit }: { hidden: boolean; onResume: () => void; onRestart: () => void; onSettings: () => void; onQuit: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [sure, setSure] = useState(false);
   useEffect(() => { ref.current?.focus(); }, []);
   return (
     <div className="pause" role="dialog" aria-modal="true" aria-label="Paused" inert={hidden} ref={ref} tabIndex={-1}>
@@ -11,7 +10,8 @@ export function PauseMenu({ hidden, onResume, onRestart, onSettings, onQuit }: {
       <Btn className="slab" onClick={onResume}>Keep riding</Btn>
       <Btn className="line" onClick={onSettings}>Settings</Btn>
       <Btn className="line" onClick={onRestart}>Start over</Btn>
-      <Btn className="line" onClick={() => (sure ? onQuit() : setSure(true))}>{sure ? 'Really? The score goes with you' : 'Quit to menu'}</Btn>
+      <Btn className="line" onClick={onQuit}>Quit to menu</Btn>
+      <p className="pause-note">Your run is saved at the start of each act.</p>
     </div>
   );
 }

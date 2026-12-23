@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { CharacterId, CritterKind, HandId, PropId, RibbonId, RunSummary, Settings } from '../types';
+import type { CharacterId, CritterKind, HandId, PropId, RibbonId, RunSave, RunSummary, Settings } from '../types';
 import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, HANDS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS } from '../content';
 import { FEATS, FEAT_BY_ID, type Feat, type Lifetime } from './feats';
 
@@ -113,7 +113,39 @@ export function setSave(next: Save | ((s: Save) => Save)): Save {
 }
 export const useSave = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, getSave);
 /** Wipes progress but keeps settings: nobody wants to rebind keys as punishment. */
-export const resetSave = () => setSave((s) => ({ ...freshSave(), settings: s.settings }));
+export const resetSave = () => { saveRun(null); return setSave((s) => ({ ...freshSave(), settings: s.settings })); };
+
+// ---- the run in progress ----
+const RUN_KEY = 'ringleader.run';
+export function saveRun(run: RunSave | null) {
+  try { if (run) localStorage.setItem(RUN_KEY, JSON.stringify(run)); else localStorage.removeItem(RUN_KEY); } catch { /* no storage, no continue */ }
+}
+export function loadRun(): RunSave | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as RunSave | null;
+    if (!r || r.v !== 1 || !has(CHARACTERS, r.cfg?.char) || !has(RIBBONS, r.cfg?.ribbon) || !Array.isArray(r.cfg.pool) || !Array.isArray(r.cfg.mutators)) return null;
+    if (!Array.isArray(r.props) || !r.props.every((p) => has(PROPS, p)) || !r.sum || ![r.act, r.score, r.hats, r.maxHats, r.tickets, r.rerolls, r.time].every(Number.isFinite) || r.act < 1 || r.hats < 1) return null;
+    return r;
+  } catch { return null; }
+}
+
+// ---- moving a career between browsers ----
+const CODE = 'RING1-';
+export const canStore = (() => { try { localStorage.setItem('ringleader.test', '1'); localStorage.removeItem('ringleader.test'); return true; } catch { return false; } })();
+export const exportCode = () => CODE + btoa(unescape(encodeURIComponent(JSON.stringify(current))));
+/** Returns false, changing nothing, when the text is not a Ringleader save. */
+export function importCode(text: string): boolean {
+  try {
+    const t = text.replace(/\s+/g, '');
+    if (!t.startsWith(CODE)) return false;
+    const raw = decodeURIComponent(escape(atob(t.slice(CODE.length))));
+    const o = JSON.parse(raw);
+    if (typeof o?.v !== 'number' || !o.life) return false;
+    setSave(parseSave(raw));
+    saveRun(null);
+    return true;
+  } catch { return false; }
+}
 
 // ---- progression ----
 export const unlockedProps = (s: Save): PropId[] => PROP_IDS.filter((p) => { const u = PROPS[p].unlock; return !u || !!s.feats[u]; });

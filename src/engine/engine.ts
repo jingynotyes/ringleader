@@ -1,9 +1,9 @@
 import {
-  drawArena, drawBalloon, drawBanana, drawBlackTent, drawCannonball, drawCritter, drawInk, drawPlayer, drawRibbon, drawSplat, drawTomato,
+  drawArena, drawBalloon, drawBanana, drawBlackTent, drawCannonball, drawCritter, drawInk, drawPlayer, drawRibbon, drawSplat, drawTomato, resetArt,
 } from '../art';
 import { audio } from '../audio/audio';
 import { CRITTERS, PAL, RIBBONS } from '../content';
-import type { EngineApi, EngineEvent, HudState, Phase, PropId, RunConfig, Settings, Sfx } from '../types';
+import type { EngineApi, EngineEvent, HudState, Phase, PropId, RunConfig, RunSave, Settings, Sfx } from '../types';
 import { Bot } from './bot';
 import { Fx } from './fx';
 import { Input } from './input';
@@ -37,7 +37,8 @@ export class Engine implements EngineApi {
   private hookFrom = 1;
   private vis: number[] = [];
   private trailT = 0;
-  private quality = 1;    // adaptive resolution, 0.5..1
+  private faults = 0;
+  private quality = (navigator.hardwareConcurrency || 8) <= 4 ? 0.8 : 1;    // adaptive resolution, 0.4..1
   private slowN = 0; private okN = 0;
 
   constructor(private canvas: HTMLCanvasElement, private settings: Settings) {
@@ -47,6 +48,8 @@ export class Engine implements EngineApi {
     this.fx.onPop = (n) => { if (this.phase !== 'attract') audio.play('catch', n); };
     window.addEventListener('resize', this.resize);
     document.addEventListener('visibilitychange', this.hush);
+    canvas.addEventListener('contextlost', this.lost);
+    canvas.addEventListener('contextrestored', this.restored);
     this.resize();
     this.attract();
     this.last = performance.now();
@@ -82,6 +85,18 @@ export class Engine implements EngineApi {
     audio.music('show');
     this.setPhase('playing');
   }
+  resumeRun(run: RunSave) {
+    this.newSim(run.cfg);
+    this.victory = false; this.ended = false;
+    this.fx.clear();
+    this.sim.restore(run);
+    audio.duck(false);
+    if (run.stage === 'act') {
+      this.sim.startAct(run.act);
+      audio.music(this.sim.bossType ? 'boss' : 'show');
+      this.setPhase('playing');
+    } else { this.setPhase('draft'); this.sim.rollDraft(); }
+  }
   pause() {
     if (this.phase !== 'playing' || this.sim.state === 'dead') return;
     audio.duck(true);
@@ -99,6 +114,7 @@ export class Engine implements EngineApi {
     audio.music(this.sim.bossType ? 'boss' : 'show');
     this.fx.clear();
     this.setPhase('playing');
+    this.emit({ type: 'checkpoint', run: this.sim.checkpoint('act') });
   }
   reroll() {
     if (this.phase !== 'draft' || this.sim.rerolls <= 0 || !this.sim.options.length) return;
@@ -109,7 +125,7 @@ export class Engine implements EngineApi {
   encore(go: boolean) {
     if (!this.victory) return;
     this.victory = false;
-    if (go) this.sim.rollDraft();
+    if (go) { this.emit({ type: 'checkpoint', run: this.sim.checkpoint('draft') }); this.sim.rollDraft(); }
     else this.finish();
   }
   applySettings(s: Settings) {
@@ -121,6 +137,8 @@ export class Engine implements EngineApi {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.resize);
     document.removeEventListener('visibilitychange', this.hush);
+    this.canvas.removeEventListener('contextlost', this.lost);
+    this.canvas.removeEventListener('contextrestored', this.restored);
     this.input.destroy();
     this.subs.clear();
   }
@@ -203,6 +221,10 @@ export class Engine implements EngineApi {
     };
   }
 
+  /** The graphics driver gave up (sleep, low memory, too many tabs). Pause, then repaint every cached picture. */
+  private lost = (e: Event) => { e.preventDefault(); this.pause(); };
+  private restored = () => { resetArt(); this.setSize(); };
+
   private hush = () => audio.duck(document.hidden || this.phase === 'paused');
 
   private resize = () => {
@@ -214,7 +236,7 @@ export class Engine implements EngineApi {
   private setSize() {
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
     // very large canvases get a lower ratio to hold 60fps
-    if (this.W * this.H * this.dpr * this.dpr > 5.2e6) this.dpr = Math.max(1, Math.sqrt(5.2e6 / (this.W * this.H)));
+    if (this.W * this.H * this.dpr * this.dpr > 3.8e6) this.dpr = Math.max(1, Math.sqrt(3.8e6 / (this.W * this.H)));
     this.dpr *= this.quality;
     this.canvas.width = Math.round(this.W * this.dpr); this.canvas.height = Math.round(this.H * this.dpr);
     this.canvas.style.width = `${this.W}px`; this.canvas.style.height = `${this.H}px`;
@@ -234,16 +256,24 @@ export class Engine implements EngineApi {
     const real = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     this.adapt(real);
-    this.tick(real);
-    this.render();
+    try {
+      this.tick(real);
+      this.render();
+      this.faults = 0;
+    } catch (e) {
+      // one bad frame must never end the show: reset the canvas and ride on
+      if (!this.faults) console.error(e);
+      this.canvas.width = this.canvas.width;
+      if (++this.faults === 45 && this.phase !== 'attract') this.quit(); // stuck: back to the menu, where Continue is waiting
+    }
   };
 
   /** Slow machine? Trade resolution for frame rate, one notch at a time. */
   private adapt(real: number) {
     if (document.hidden) return;
     if (real > 0.0225) { this.slowN++; this.okN = 0; } else if (++this.okN > 20) this.slowN = 0;
-    if (this.slowN > 45 && this.quality > 0.5) {
-      this.quality = Math.max(0.5, this.quality - 0.15); this.slowN = 0;
+    if (this.slowN > 45 && this.quality > 0.4) {
+      this.quality = Math.max(0.4, this.quality - 0.15); this.slowN = 0;
       this.setSize();
     }
   }
@@ -284,7 +314,7 @@ export class Engine implements EngineApi {
           for (let i = 0; i < 6; i++) this.fx.confetti((i / 5 - 0.5) * s.rx * 1.6, -s.ry * 0.5, 50, 700);
           audio.play('victory');
           this.setPhase('draft'); this.emit({ type: 'victory' });
-        } else { this.setPhase('draft'); s.rollDraft(); }
+        } else { this.setPhase('draft'); this.emit({ type: 'checkpoint', run: s.checkpoint('draft') }); s.rollDraft(); }
       }
     } else if (this.phase === 'dying') {
       if (!this.hooked && s.stateT > 0.95) { this.hooked = true; audio.play('hook'); }

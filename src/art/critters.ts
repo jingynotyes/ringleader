@@ -202,6 +202,7 @@ const HALF: Partial<Record<CritterKind, [number, number]>> = { honk: [46, 92], s
 const FRAMES = 20, FLOOR_PAD = 14;
 interface Sheet { cv: HTMLCanvasElement; c: C; n: number; w: number; h: number; q: number }
 const sheets = new Map<string, Sheet>();
+export function resetSheets() { for (const s of sheets.values()) s.cv.width = s.cv.height = 0; sheets.clear(); }
 let budget = 0, budgetTime = -1;
 const LOOKS: [number, boolean][] = [[-.6, false], [0, false], [.6, false], [0, true]];
 function sheetFor(kind: CritterKind, px: number, time: number): Sheet | null {

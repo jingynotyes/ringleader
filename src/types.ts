@@ -146,7 +146,15 @@ export type EngineEvent =
   | { type: 'coach'; text: string | null }     // tutorial prompt (null = hide)
   | { type: 'toast'; text: string }
   | { type: 'victory' }                          // act 9 cleared; run continues into encore if they choose
+  | { type: 'checkpoint'; run: RunSave }           // safe point reached: persist it
   | { type: 'runEnd'; summary: RunSummary };
+
+/** Everything needed to pick a run back up at the start of an act (or at the prop pick after one). */
+export interface RunSave {
+  v: 1; stage: 'act' | 'draft';
+  cfg: RunConfig; act: number; score: number; hats: number; maxHats: number; tickets: number; props: PropId[];
+  rerolls: number; won: boolean; time: number; sum: RunSummary;
+}
 
 /** What React talks to. Implemented by src/engine/engine.ts */
 export interface EngineApi {
@@ -154,6 +162,8 @@ export interface EngineApi {
   readonly phase: Phase;
   on(fn: (e: EngineEvent) => void): () => void;
   startRun(cfg: RunConfig): void;
+  /** continue a saved run */
+  resumeRun(run: RunSave): void;
   pause(): void;
   resume(): void;
   /** abandon the run and go back to attract mode (emits no runEnd) */

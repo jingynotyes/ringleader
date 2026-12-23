@@ -197,6 +197,8 @@ function build(o: ArenaOpts, scale: number): Bake {
   sit(false); cones(cc, b, vw, vh);
   return b;
 }
+/** forget the cached stage (used after the browser loses its graphics context) */
+export function resetArena() { if (bake) dispose(bake); bake = null; }
 /** Rebuilds only on real changes: small camera zooms and shakes reuse the bake. */
 function getBake(c: C, o: ArenaOpts): Bake {
   const m = c.getTransform(), s = clamp(hypot(m.a, m.b), .2, 3), b = bake;

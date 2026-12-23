@@ -1,6 +1,6 @@
 import { ACT_NAMES, CHARACTERS, CRITTERS, EVENTS, FINAL_ACT, HANDS, PERFECT_ROUNDNESS, PROPS, SPECIES } from '../content';
 import type {
-  Critter, CritterKind, DraftOption, EngineEvent, EventId, HandResult, HudState, Player, PropId, RunConfig, RunSummary, Sfx, Species,
+  Critter, CritterKind, DraftOption, EngineEvent, EventId, HandResult, HudState, Player, PropId, RunConfig, RunSave, RunSummary, Sfx, Species,
 } from '../types';
 import { evaluate } from './hands';
 import { circlePoly, clamp, dist, distToSeg, inPoly, makeRng, pickWeighted, polyInfo, segHit, TAU, wrap, type Pt, type Rng } from './math';
@@ -248,6 +248,23 @@ export class Sim {
     this.addProp(id);
     this.startAct(this.hud.act + 1);
     return true;
+  }
+
+  checkpoint(stage: RunSave['stage']): RunSave {
+    const h = this.hud;
+    return JSON.parse(JSON.stringify({
+      v: 1, stage, cfg: this.cfg, act: h.act, score: h.score, hats: h.hats, maxHats: h.maxHats, tickets: h.tickets, props: h.props,
+      rerolls: this.rerolls, won: this.won, time: this.time, sum: this.sum,
+    } satisfies RunSave));
+  }
+  restore(r: RunSave) {
+    const h = this.hud;
+    this.lv = {}; h.props = [];
+    for (const id of r.props) this.addProp(id);
+    this.p.hats = h.hats = r.hats; h.maxHats = r.maxHats;
+    h.score = r.score; h.tickets = r.tickets; h.act = r.act;
+    this.rerolls = r.rerolls; this.won = r.won; this.time = r.time; this.sum = { ...this.sum, ...r.sum };
+    this.rs = makeRng(this.cfg.seed ^ (r.act * 7919)); this.rd = makeRng(this.cfg.seed ^ (r.act * 104729));
   }
 
   summary(): RunSummary {
@@ -909,10 +926,12 @@ export class Sim {
   }
 
   private updateShots(dt: number) {
-    for (let i = this.shots.length - 1; i >= 0; i--) {
-      const s = this.shots[i];
+    // a landing shot can end the act and clear this.shots, so walk a copy
+    for (const s of [...this.shots]) {
       s.t += dt;
       if (s.t < s.dur) continue;
+      const i = this.shots.indexOf(s);
+      if (i < 0) return;
       this.shots.splice(i, 1);
       this.host.splat(s.x, s.y, s.type);
       this.host.sfx(s.type === 'cannon' ? 'boom' : 'splat', 0.5);
