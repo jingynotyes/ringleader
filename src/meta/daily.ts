@@ -35,7 +35,7 @@ export function dailyFor(date = dateKey()): Daily {
 }
 
 export const dailyConfig = (d: Daily, s: Save): RunConfig => ({
-  char: d.char, ribbon: s.ribbon, billing: 0, pool: [...PROP_IDS], seed: d.seed, daily: d.date, mutators: d.mutators, startProps: [d.prop], tutorial: false,
+  char: d.char, ribbon: s.ribbon, look: s.look, billing: 0, pool: [...PROP_IDS], seed: d.seed, daily: d.date, mutators: d.mutators, startProps: [d.prop], tutorial: false,
 });
 
 /** Consecutive days played, ending today, or yesterday if today is still to come. */

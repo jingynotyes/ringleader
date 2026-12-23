@@ -47,11 +47,13 @@ export function App() {
   }, []);
   const play = useCallback(() => {
     const s = getSave();
-    begin({ char: s.char, ribbon: s.ribbon, billing: s.billing, pool: unlockedProps(s), seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], tutorial: !s.seenTutorial });
+    begin({ char: s.char, ribbon: s.ribbon, look: s.look, billing: s.billing, pool: unlockedProps(s), seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], tutorial: !s.seenTutorial });
   }, [begin]);
   const carryOn = useCallback(() => {
     const e = window.__ringleader?.engine, run = loadRun();
     if (!e || !run) { setKept(null); return; }
+    // They may have changed in the dressing room since.
+    run.cfg = { ...run.cfg, ribbon: getSave().ribbon, look: getSave().look };
     audio.unlock();
     lastCfg.current = run.cfg;
     setEnd(null); setVictory(false); setDraft(null); setPanel(null);
@@ -61,7 +63,7 @@ export function App() {
   const playDaily = useCallback(() => begin(dailyConfig(dailyFor(), getSave())), [begin]);
   const replay = useCallback(() => {
     // The daily keeps its seed on retry. Anything else gets a new shuffle and any fresh unlocks.
-    if (lastCfg.current?.daily) begin({ ...lastCfg.current, ribbon: getSave().ribbon }); else play();
+    if (lastCfg.current?.daily) begin({ ...lastCfg.current, ribbon: getSave().ribbon, look: getSave().look }); else play();
   }, [begin, play]);
   const toMenu = useCallback(() => {
     setEnd(null); setVictory(false); setDraft(null); setPanel(null);

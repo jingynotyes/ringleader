@@ -115,7 +115,7 @@ export class Sim {
     let hats = ch.hats - (cfg.billing >= 3 ? 1 : 0);
     if (cfg.mutators.includes('oneHat')) hats = 1;
     hats = Math.max(1, hats);
-    this.p = { x: 0, y: ry * 0.35, vx: 0, vy: 0, angle: -Math.PI / 2, lean: 0, wheel: 0, hats, invuln: 1.5, dashT: 0, squash: 0, t: 0, char: cfg.char, dead: false };
+    this.p = { x: 0, y: ry * 0.35, vx: 0, vy: 0, angle: -Math.PI / 2, lean: 0, wheel: 0, hats, invuln: 1.5, dashT: 0, squash: 0, t: 0, char: cfg.char, look: cfg.look, dead: false };
     this.hud = {
       score: 0, act: 0, actName: '', actScore: 0, quota: 1, boss: null, timeLeft: 0, overtime: false, hats, maxHats: hats,
       combo: 0, comboT: 0, dash: 1, tickets: 0, props: [], event: null,

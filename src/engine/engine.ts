@@ -155,6 +155,7 @@ export class Engine implements EngineApi {
     const portrait = this.H > this.W * 1.05, small = Math.min(this.W, this.H) < 520;
     const [rx, ry] = portrait ? (small ? [345, 560] : [430, 640]) : small ? [620, 320] : [690, 392];
     this.sim = new Sim(cfg, rx, ry, this.host());
+    this.fx.hat = cfg.look?.hat;
     // one stable HUD object across runs, so the UI can hold on to it
     this.hudRef = this.sim.hud = this.hudRef ? Object.assign(this.hudRef, this.sim.hud) : this.sim.hud;
     this.sticky.clear();

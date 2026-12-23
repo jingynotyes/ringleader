@@ -9,10 +9,6 @@ export function hatShape(c: C, band: string = PAL.tomato, body = '#352a5e') {
   ln(c, 'M-9 -1 L-10.5 -18 Q0 -22.5 10.5 -18 L9 -1', INK, 3);
   sh(c, 'M-15 -2.5 Q0 4 15 -2.5 Q16.5 .5 13 2.2 Q0 6.6 -13 2.2 Q-16.5 .5 -15 -2.5Z', body, 3);
 }
-export function drawHat(ctx: C, x: number, y: number, rot: number, scale: number): void {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(scale, scale); ctx.translate(0, 9); hatShape(ctx); ctx.restore();
-}
-
 export function drawBalloon(ctx: C, x: number, y: number, time: number, color: string): void {
   ctx.save(); ctx.translate(x, y); shadow(ctx, 0, 20, 12, 5);
   const b = sin(time * 2.2 + x) * 4; ctx.translate(sin(time * 1.3 + y) * 2, b - 20); ctx.rotate(sin(time * 1.7 + x) * 0.08);

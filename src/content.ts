@@ -1,4 +1,4 @@
-import type { CharacterId, CritterKind, EventId, HandId, MutatorId, PropId, Rarity, RibbonId, Species } from './types';
+import type { CharacterId, CoatId, CritterKind, EventId, HandId, HatId, Look, LookSlot, MutatorId, PropId, Rarity, RibbonId, Species, WheelId } from './types';
 
 /** Circus-poster palette. Everything on canvas and in the UI draws from this. */
 export const PAL = {
@@ -113,6 +113,41 @@ export const RIBBONS: Record<RibbonId, { name: string; colors: string[]; unlock:
   rainbow: { name: 'Curtain Call', colors: [PAL.tomato, PAL.mustard, PAL.mint, PAL.sky, PAL.pink], unlock: { type: 'feat', feat: 'win1', hint: 'Finish the show' } },
 };
 export const RIBBON_IDS = Object.keys(RIBBONS) as RibbonId[];
+
+export interface LookDef { name: string; desc: string; unlock: CharacterDef['unlock'] }
+/** Every hat on the stack is one of these. Drawn in art/looks.ts. */
+export const HATS: Record<HatId, LookDef> = {
+  topper: { name: 'Top Hat', desc: 'Standard issue.', unlock: { type: 'free' } },
+  party: { name: 'Party Hat', desc: 'It is nobody’s birthday.', unlock: { type: 'tickets', cost: 60 } },
+  bowler: { name: 'Bowler', desc: 'For the ringleader with a mortgage.', unlock: { type: 'tickets', cost: 60 } },
+  fez: { name: 'Fez', desc: 'The tassel does all the work.', unlock: { type: 'tickets', cost: 90 } },
+  teacup: { name: 'Good China', desc: 'Your grandmother wants these back.', unlock: { type: 'tickets', cost: 140 } },
+  cake: { name: 'Wedding Cake', desc: 'One tier per hat. Do not lose the bottom one.', unlock: { type: 'tickets', cost: 200 } },
+  halo: { name: 'Halo', desc: 'Awarded for good behaviour.', unlock: { type: 'feat', feat: 'spotless4', hint: 'Reach Act 4 without losing a hat' } },
+  crown: { name: 'Crown', desc: 'Even The Critic stood up.', unlock: { type: 'feat', feat: 'critic1', hint: 'Beat The Critic' } },
+};
+/** `colors`: none = whatever the character came in, several = fades from one to the next. */
+export const COATS: Record<CoatId, LookDef & { colors: string[] }> = {
+  own: { name: 'House Colours', desc: 'What they came in.', colors: [], unlock: { type: 'free' } },
+  pistachio: { name: 'Pistachio', desc: 'Goes with nothing. Goes with everything.', colors: ['#5fbf8f'], unlock: { type: 'tickets', cost: 50 } },
+  moonlight: { name: 'Moonlight', desc: 'For the late show.', colors: ['#4f7be0'], unlock: { type: 'tickets', cost: 50 } },
+  grape: { name: 'Grape Soda', desc: 'Mostly sugar.', colors: ['#9a62d8'], unlock: { type: 'tickets', cost: 80 } },
+  undertaker: { name: 'Undertaker', desc: 'The other family business.', colors: ['#6a6488'], unlock: { type: 'tickets', cost: 120 } },
+  snow: { name: 'Dry Clean Only', desc: 'White, near tomatoes. Brave.', colors: ['#f7f3ff'], unlock: { type: 'tickets', cost: 160 } },
+  footlights: { name: 'Footlights', desc: 'Changes colour all night long.', colors: [PAL.tomato, PAL.mustard, '#5fbf8f', PAL.sky, '#9a62d8', PAL.pink], unlock: { type: 'feat', feat: 'win1', hint: 'Finish the show' } },
+};
+export const WHEELS: Record<WheelId, LookDef> = {
+  own: { name: 'House Wheel', desc: 'Round. Reliable. No brakes.', unlock: { type: 'free' } },
+  wagon: { name: 'Wagon Wheel', desc: 'Slightly used by a horse.', unlock: { type: 'tickets', cost: 60 } },
+  daisy: { name: 'Daisy', desc: 'Loves you. Loves you not.', unlock: { type: 'tickets', cost: 90 } },
+  record: { name: 'Greatest Hits', desc: 'Only skips when you do.', unlock: { type: 'tickets', cost: 100 } },
+  donut: { name: 'Doughnut', desc: 'The hole makes it legal.', unlock: { type: 'tickets', cost: 150 } },
+  pizza: { name: 'Large Pepperoni', desc: 'Arrives in thirty minutes or never stops.', unlock: { type: 'tickets', cost: 180 } },
+  hypno: { name: 'Hypno Wheel', desc: 'You are getting very dizzy.', unlock: { type: 'feat', feat: 'loops500', hint: 'Close 500 rings' } },
+};
+export const LOOKS: Record<LookSlot, Record<string, LookDef>> = { hat: HATS, coat: COATS, wheel: WHEELS };
+export const LOOK_SLOTS = Object.keys(LOOKS) as LookSlot[];
+export const PLAIN: Look = { hat: 'topper', coat: 'own', wheel: 'own' };
 
 export const EVENTS: Record<EventId, { name: string; blurb: string }> = {
   stampede: { name: 'Stampede!', blurb: 'One species. All of them.' },

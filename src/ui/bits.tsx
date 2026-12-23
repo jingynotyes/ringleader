@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { audio } from '../audio/audio';
 import { drawEmblem, drawHat, drawPortrait, drawPropIcon } from '../art/index';
-import type { CharacterId, CritterKind, PropId } from '../types';
+import type { CharacterId, CritterKind, HatId, Look, PropId } from '../types';
 import { getSave } from '../meta/save';
 
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -60,12 +60,12 @@ export function Sprite({ draw, size, live = false, className, label }: { draw: D
   return <canvas ref={ref} className={className} style={{ width: size, height: size }} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />;
 }
 
-export const Portrait = ({ kind, ...p }: { kind: CritterKind | CharacterId; size: number; live?: boolean; className?: string; label?: string }) =>
-  <Sprite {...p} draw={(c, s, t) => drawPortrait(c, kind, s, t)} />;
+export const Portrait = ({ kind, look, ...p }: { kind: CritterKind | CharacterId; look?: Look; size: number; live?: boolean; className?: string; label?: string }) =>
+  <Sprite {...p} draw={(c, s, t) => drawPortrait(c, kind, s, t, look)} />;
 export const PropIcon = ({ id, ...p }: { id: PropId; size: number; className?: string; label?: string }) =>
   <Sprite {...p} draw={(c, s) => drawPropIcon(c, id, s)} />;
 export const Emblem = (p: { size: number; live?: boolean; className?: string }) => <Sprite {...p} draw={(c, s, t) => drawEmblem(c, s, t)} />;
-export const Hat = (p: { size: number; className?: string }) => <Sprite {...p} draw={(c, s) => drawHat(c, s / 2, s / 2, 0, s / 37)} />;
+export const Hat = ({ hat, ...p }: { hat?: HatId; size: number; className?: string }) => <Sprite {...p} draw={(c, s) => drawHat(c, s / 2, s / 2, 0, s / 37, hat)} />;
 
 /** Wood type set to a curve: letters hang from a flat top and stretch toward the edges. */
 export function Lockup({ words, className = '' }: { words: string[]; className?: string }) {

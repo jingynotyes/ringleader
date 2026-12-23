@@ -1,6 +1,6 @@
 import { PAL } from '../content';
 import { drawCritter, drawHat, drawRibbon, drawTicket } from '../art';
-import type { HandResult } from '../types';
+import type { HandResult, HatId } from '../types';
 import type { Beast } from './sim';
 import { clamp, polyInfo, TAU, type Pt } from './math';
 
@@ -20,6 +20,8 @@ const MAX = 520;
 export class Fx {
   parts: Part[] = []; labels: Label[] = []; shocks: Shock[] = []; cinches: Cinch[] = []; flies: Fly[] = []; splats: Splat[] = []; scraps: Scrap[] = [];
   reduced = false;
+  /** what a lost hat looks like */
+  hat: HatId | undefined;
   onPop: (n: number) => void = () => {};
 
   clear() { this.parts = []; this.labels = []; this.shocks = []; this.cinches = []; this.flies = []; this.splats = []; this.scraps = []; }
@@ -112,7 +114,7 @@ export class Fx {
     ctx.globalAlpha = 1;
     for (const p of this.parts) {
       const k = p.t / p.life;
-      if (p.k === 'hat') { drawHat(ctx, p.x, p.y, p.rot, 1); continue; }
+      if (p.k === 'hat') { drawHat(ctx, p.x, p.y, p.rot, 1, this.hat); continue; }
       if (p.k === 'ticket') { ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; drawTicket(ctx, p.x, p.y, p.rot, 1); ctx.globalAlpha = 1; continue; }
       ctx.fillStyle = p.c;
       ctx.save(); ctx.translate(p.x, p.y);

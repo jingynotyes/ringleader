@@ -46,6 +46,8 @@ export interface Player {
   squash: number;
   t: number;
   char: CharacterId;
+  /** missing = the clothes they came in */
+  look?: Look;
   dead: boolean;
 }
 
@@ -68,11 +70,19 @@ export type EventId = 'stampede' | 'lightsOut' | 'goose' | 'cannons' | 'balloons
 
 export type MutatorId = 'giants' | 'tiny' | 'speedy' | 'oneHat' | 'dark' | 'wilds' | 'snips' | 'spinning';
 
+/** Cosmetics: what the ringleader wears and rides. Never read by the sim's rules. */
+export type HatId = 'topper' | 'party' | 'bowler' | 'fez' | 'teacup' | 'cake' | 'halo' | 'crown';
+export type CoatId = 'own' | 'pistachio' | 'moonlight' | 'grape' | 'undertaker' | 'snow' | 'footlights';
+export type WheelId = 'own' | 'wagon' | 'daisy' | 'record' | 'donut' | 'pizza' | 'hypno';
+export interface Look { hat: HatId; coat: CoatId; wheel: WheelId }
+export type LookSlot = keyof Look;
+
 export type RibbonId = 'classic' | 'mustard' | 'mint' | 'licorice' | 'candy' | 'gold' | 'rainbow';
 
 export interface RunConfig {
   char: CharacterId;
   ribbon: RibbonId;
+  look?: Look;
   /** difficulty 0..4, see BILLINGS */
   billing: number;
   /** props that may appear in drafts (unlocked ones) */

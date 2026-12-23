@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { EngineApi, HandResult, PropId } from '../types';
 import { FINAL_ACT, HANDS, PROPS } from '../content';
+import { getSave } from '../meta/save';
 import { Btn, Hat, PropIcon, calm, fmt } from './bits';
 
 interface Note { key: number; kind: 'event' | 'late' | 'clear'; name: string; blurb: string }
@@ -110,7 +111,7 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
       <div className="hud-body">
         <div className="striker" ref={slot('dash')} role="img" aria-label="Dash charge"><Striker /><span>Dash</span></div>
         <div key={hurt} className={`hud-hats${hurt ? ' ouch' : ''}`} role="img" aria-label={`${hats[0]} hats left`}>
-          {Array.from({ length: Math.min(9, Math.max(hats[0], hats[1])) }, (_, i) => <Hat key={i} size={40} className={i < hats[0] ? '' : 'gone'} />)}
+          {Array.from({ length: Math.min(9, Math.max(hats[0], hats[1])) }, (_, i) => <Hat key={i} hat={getSave().look.hat} size={40} className={i < hats[0] ? '' : 'gone'} />)}
         </div>
       </div>
       <div className="hud-props">
