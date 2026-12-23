@@ -51,9 +51,9 @@ export function unpackTrail(s: string): Pt[] {
 }
 
 // ───────────── snapshots ─────────────
-const BEAST = ['id', 'kind', 'x', 'y', 'vx', 'vy', 'r', 't', 'seed', 'state', 'stateT', 'flash', 'squash', 'scale', 'face', 'marked'] as const satisfies readonly (keyof Beast)[];
+const BEAST = ['id', 'kind', 'x', 'y', 'vx', 'vy', 'r', 't', 'seed', 'state', 'stateT', 'flash', 'squash', 'scale', 'face', 'marked', 'rattled'] as const satisfies readonly (keyof Beast)[];
 const BODY = ['x', 'y', 'vx', 'vy', 'angle', 'lean', 'wheel', 'hats', 'invuln', 'dashT', 'squash', 't', 'dead'] as const satisfies readonly (keyof Rider['p'])[];
-const HUD = ['hats', 'maxHats', 'dash', 'combo', 'comboT'] as const;
+const HUD = ['hats', 'maxHats', 'dash', 'combo', 'comboT', 'tally'] as const;
 const SHOW = ['spinV', 'spin', 'dark', 'excite', 'state', 'stateT', 'time', 'actT', 'overT', 'bossType'] as const satisfies readonly (keyof Sim)[];
 const SHARED = ['score', 'act', 'actName', 'actScore', 'quota', 'boss', 'timeLeft', 'overtime', 'tickets', 'event'] as const;
 type Row = unknown[];
@@ -171,7 +171,9 @@ export class Mirror {
       const x = r.p.x, y = r.p.y, unpaid = mine && q.ack < this.dashAt;
       give(r.p, BODY, q.p, mine && !dead && !was ? new Set([...HELD_BACK, ...(unpaid ? ['invuln'] : [])]) : undefined);
       if (!mine && !dead && !was) { const tx = r.p.x, ty = r.p.y; r.p.x = x; r.p.y = y; this.ease(r.p, tx, ty); }
+      const tally = r.hud.tally;
       give(r.hud, HUD, q.hud, unpaid ? new Set(['dash']) : undefined);
+      if (JSON.stringify(tally) === JSON.stringify(r.hud.tally)) r.hud.tally = tally; // the HUD redraws when this is a new object
       r.gone = q.gone;
       if (mine) {
         r.slip = Math.max(r.slip, q.slip > 0.7 ? q.slip : 0);

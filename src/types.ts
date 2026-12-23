@@ -60,10 +60,10 @@ export type HandId =
 
 export type PropId =
   | 'longRibbon' | 'greasedWheel' | 'freshHat' | 'whistle' | 'tightTurns' | 'bigTips' | 'twinBilling'
-  | 'crowdPleaser' | 'carrot' | 'fishBucket' | 'pieTin' | 'honeyPot' | 'invisibleBox'
+  | 'crowdPleaser' | 'cattleCall' | 'mixedNuts' | 'closeShave' | 'shortSpan' | 'carrot' | 'fishBucket' | 'pieTin' | 'honeyPot' | 'invisibleBox'
   | 'staticRibbon' | 'magnetFinish' | 'encoreEcho' | 'hatTrick' | 'wildCard' | 'perfectionist'
-  | 'confettiCannon' | 'soreLoser' | 'dashRing'
-  | 'mobius' | 'blackTent' | 'doubleFeature' | 'understudy';
+  | 'confettiCannon' | 'soreLoser' | 'dashRing' | 'starTreatment' | 'openAuditions' | 'excuseMe' | 'peanutGallery'
+  | 'mobius' | 'blackTent' | 'doubleFeature' | 'understudy' | 'typecast' | 'longParade' | 'noNet' | 'clownCar';
 
 export type EventId = 'stampede' | 'lightsOut' | 'goose' | 'cannons' | 'balloons' | 'banana' | 'turntable' | 'tomatoes';
 
@@ -135,6 +135,8 @@ export interface HudState {
   dash: number;                // 0..1 charge, 1 = ready
   tickets: number;
   props: PropId[];
+  /** short labels for owned props that are building something up, e.g. '+15'. Replaced, never mutated */
+  tally: Partial<Record<PropId, string>>;
   event: EventId | null;
 }
 
@@ -162,6 +164,8 @@ export interface RunSave {
   v: 1; stage: 'act' | 'draft';
   cfg: RunConfig; act: number; score: number; hats: number; maxHats: number; tickets: number; props: PropId[];
   rerolls: number; won: boolean; time: number; sum: RunSummary;
+  /** Star Treatment chips per species and Long Parade count; missing from runs saved before those props */
+  fame?: Partial<Record<Species, number>>; parades?: number;
 }
 
 /** What React talks to. Implemented by src/engine/engine.ts */

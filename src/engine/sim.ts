@@ -1,4 +1,4 @@
-import { ACT_NAMES, CHARACTERS, CRITTERS, EVENTS, FINAL_ACT, HANDS, PERFECT_ROUNDNESS, PROPS, SPECIES } from '../content';
+import { ACT_NAMES, CHARACTERS, CRITTERS, EVENTS, FAME_CAP, FINAL_ACT, HANDS, PARADE_CAP, PERFECT_ROUNDNESS, PROPS, SPECIES } from '../content';
 import type {
   Critter, CritterKind, DraftOption, EngineEvent, EventId, HandResult, HudState, PartyMember, Player, PropId, RunConfig, RunSave, RunSummary, Sfx, Species,
 } from '../types';
@@ -14,6 +14,7 @@ export interface Beast extends Critter {
   near: number;      // near-miss cooldown
   hold: number;      // misc timer (next hop, next charge…)
   marked: boolean;   // targeted by a confetti dart
+  rattled: boolean;  // dashed through with Excuse Me: pays triple
 }
 export interface Ribbon { pts: Pt[]; len: number; cut: number; hot: number; cool: number }
 export interface Shot { type: 'cannon' | 'tomato' | 'ink'; x: number; y: number; fx: number; fy: number; t: number; dur: number; r: number }
@@ -25,7 +26,7 @@ export interface Dart { x: number; y: number; a: number; t: number; target: Beas
 interface Echo { poly: Pt[]; t: number; by: Rider }
 
 /** The parts of the HUD that belong to one rider. Everything else on it is the whole show's. */
-const OWN_HUD = ['hats', 'maxHats', 'dash', 'combo', 'comboT', 'props'] as const satisfies readonly (keyof HudState)[];
+const OWN_HUD = ['hats', 'maxHats', 'dash', 'combo', 'comboT', 'props', 'tally'] as const satisfies readonly (keyof HudState)[];
 export type OwnHud = Pick<HudState, (typeof OWN_HUD)[number]>;
 /** Where a rider on another computer says they are. `dash` counts dashes, so a lost message cannot lose one. */
 export interface Step { x: number; y: number; angle: number; lean: number; dash: number }
@@ -43,6 +44,12 @@ export interface Rider {
   slip: number;
   options: DraftOption[]; rerolls: number;
   dashCatch: Beast[]; ringN: number; lastGasp: number;
+  fame: Partial<Record<Species, number>>; // Star Treatment: extra chips, all show long
+  parades: number;   // The Long Parade: mult the next one is worth
+  shaves: number;    // Close Shave: near misses waiting for the next ring
+  nerve: number;     // No Net: near misses since the act began or the last hit
+  smallN: number;    // Clown Car: small rings this act
+  brushed: Beast[];  // Excuse Me: passed during this dash
   /** left the world; the seat stays so nobody else's number changes */
   gone: boolean;
   /** null = steered here. Otherwise the steps reported from elsewhere, waiting to be followed. */
@@ -76,6 +83,11 @@ export interface Host {
 }
 
 const lengthOf = (pts: Pt[]) => { let l = 0; for (let i = 1; i < pts.length; i++) l += dist(pts[i].x, pts[i].y, pts[i - 1].x, pts[i - 1].y); return l; };
+
+/** Limits for the props that build something up. */
+const SHAVES = 3, NERVES = 5, SMALL_RING = 3, CLOWN_EVERY = 3, HERD_CAP = 26;
+const SPECIES_PROP: Partial<Record<CritterKind, PropId>> = { rabbit: 'carrot', seal: 'fishBucket', honk: 'pieTin', bear: 'honeyPot', mime: 'invisibleBox' };
+const isSpecies = (k: CritterKind): k is Species => (SPECIES as CritterKind[]).includes(k);
 
 export const quotaFor = (act: number, billing: number) => {
   const base = act <= 9
@@ -152,13 +164,14 @@ export class Sim {
     const p: Player = { x: (seat - (of - 1) / 2) * 120, y: this.ry * 0.35, vx: 0, vy: 0, angle: -Math.PI / 2, lean: 0, wheel: 0, hats, invuln: 1.5, dashT: 0, squash: 0, t: 0, char: look.char, dead: false };
     const hud: HudState = {
       score: 0, act: 0, actName: '', actScore: 0, quota: 1, boss: null, timeLeft: 0, overtime: false, hats, maxHats: hats,
-      combo: 0, comboT: 0, dash: 1, tickets: 0, props: [], event: null,
+      combo: 0, comboT: 0, dash: 1, tickets: 0, props: [], tally: {}, event: null,
     };
     // everyone after the first reads and writes the show's numbers on the first rider's HUD
     if (seat) for (const k of Object.keys(hud) as (keyof HudState)[]) if (!(OWN_HUD as readonly string[]).includes(k))
       Object.defineProperty(hud, k, { enumerable: true, get: () => this.riders[0].hud[k], set: (v) => { (this.riders[0].hud as unknown as Record<string, unknown>)[k] = v; } });
     return {
       seat, look, p, ribbon: newRibbon(), ghost: newRibbon(), hud, lv: {}, want: null, slip: 0, options: [], rerolls: 3, dashCatch: [], ringN: 0, lastGasp: 99,
+      fame: {}, parades: 0, shaves: 0, nerve: 0, smallN: 0, brushed: [],
       gone: false, steps: null, dashes: 0, quietT: 0, turned: 0,
     };
   }
@@ -241,6 +254,18 @@ export class Sim {
     this.hud.props.push(id);
     if (id === 'freshHat') { this.p.hats++; this.hud.hats = this.p.hats; this.hud.maxHats = Math.max(this.hud.maxHats, this.p.hats); }
     if (id === 'understudy') this.ghost = newRibbon();
+    this.retally();
+  }
+  /** Refresh the numbers shown on props that are building something up. */
+  private retally() {
+    const t: HudState['tally'] = {};
+    const fame = Math.max(0, ...Object.values(this.me.fame));
+    if (this.has('starTreatment') && fame) t.starTreatment = `+${fame}`;
+    if (this.has('longParade') && this.me.parades) t.longParade = `+${this.me.parades}`;
+    if (this.has('closeShave') && this.me.shaves) t.closeShave = `+${2 * this.has('closeShave') * this.me.shaves}`;
+    if (this.has('noNet') && this.me.nerve) t.noNet = `×${(1 + 0.4 * this.me.nerve).toFixed(1)}`;
+    if (this.has('clownCar')) t.clownCar = `${this.me.smallN % CLOWN_EVERY + 1}/${CLOWN_EVERY}`;
+    this.hud.tally = t;
   }
 
   // ───────────────────────── run flow ─────────────────────────
@@ -257,6 +282,7 @@ export class Sim {
     h.overtime = false;
     h.event = null;
     this.actT = 0; this.overT = 0; this.eventT = 0; this.eventTick = 0; this.actRings = 0;
+    this.each(() => { this.me.shaves = 0; this.me.nerve = 0; this.me.smallN = 0; this.me.brushed = []; this.retally(); });
     this.eventAt = this.bossType ? 16 + this.rs() * 6 : n === 1 ? 14 : 7 + this.rs() * 4;
     this.spawnT = 0.25;
     this.state = 'act';
@@ -354,12 +380,13 @@ export class Sim {
     const h = this.hud;
     return JSON.parse(JSON.stringify({
       v: 1, stage, cfg: this.cfg, act: h.act, score: h.score, hats: h.hats, maxHats: h.maxHats, tickets: h.tickets, props: h.props,
-      rerolls: this.rerolls, won: this.won, time: this.time, sum: this.sum,
+      rerolls: this.rerolls, won: this.won, time: this.time, sum: this.sum, fame: this.me.fame, parades: this.me.parades,
     } satisfies RunSave));
   }
   restore(r: RunSave) {
     const h = this.hud;
     this.lv = {}; h.props = [];
+    this.me.fame = { ...r.fame }; this.me.parades = r.parades ?? 0;
     for (const id of r.props) this.addProp(id);
     this.p.hats = h.hats = r.hats; h.maxHats = r.maxHats;
     h.score = r.score; h.tickets = r.tickets; h.act = r.act;
@@ -379,6 +406,7 @@ export class Sim {
   // ───────────────────────── spawning ─────────────────────────
   private speciesPool(): Species[] {
     const a = this.hud.act;
+    if (this.party('openAuditions')) return SPECIES;
     return a <= 1 ? ['honk', 'seal', 'rabbit'] : a === 2 ? ['honk', 'seal', 'rabbit', 'mime'] : SPECIES;
   }
   private make(kind: CritterKind, x: number, y: number): Beast {
@@ -387,7 +415,7 @@ export class Sim {
     return {
       id: this.nextId++, kind, x, y, vx: 0, vy: 0, r: (base[kind] ?? 26) * (CRITTERS[kind] && SPECIES.includes(kind as Species) ? size : 1),
       t: 0, seed: Math.random(), state: 'enter', stateT: 0, flash: 0, squash: 0, scale: 0, face: this.rs() * TAU, march: null, near: 0,
-      hold: 1 + this.rs() * 2, marked: false,
+      hold: 1 + this.rs() * 2, marked: false, rattled: false,
     };
   }
   private spot(minD = 210): Pt {
@@ -404,14 +432,15 @@ export class Sim {
   private spawnGroup(first = false) {
     const pool = this.speciesPool();
     const items = pool.map((s) => {
-      const prop = { rabbit: 'carrot', seal: 'fishBucket', honk: 'pieTin', bear: 'honeyPot', mime: 'invisibleBox' }[s] as PropId;
-      return [s, 1 + this.favs.filter((f) => f === s).length * 1.3 + this.party(prop) * 1.1] as [Species, number];
+      return [s, 1 + this.favs.filter((f) => f === s).length * 1.3 + this.party(SPECIES_PROP[s]!) * 1.1] as [Species, number];
     });
-    const n = first ? 3 : 1 + Math.floor(this.rs() * 3);
+    const mixed = this.party('openAuditions') > 0, used: Species[] = [];
+    const n = mixed ? 4 : first ? 3 : 1 + Math.floor(this.rs() * 3);
     const c = this.spot(first ? 230 : 210);
     const s = pickWeighted(this.rs, items);
     for (let i = 0; i < n; i++) {
-      const kind: Species | 'wild' = this.rs() < 0.07 * this.party('wildCard') + (this.mut('wilds') ? 0.3 : 0) ? 'wild' : i && this.rs() < 0.25 ? pickWeighted(this.rs, items) : s;
+      let kind: Species | 'wild' = this.rs() < 0.07 * this.party('wildCard') + (this.mut('wilds') ? 0.3 : 0) ? 'wild' : i && this.rs() < 0.25 ? pickWeighted(this.rs, items) : s;
+      if (mixed && kind !== 'wild') { kind = pickWeighted(this.rs, items.filter(([k]) => !used.includes(k))); used.push(kind); }
       const q = this.inside(c.x + (this.rs() - 0.5) * 130, c.y + (this.rs() - 0.5) * 130, 40);
       this.beasts.push(this.make(kind, q.x, q.y));
     }
@@ -630,19 +659,34 @@ export class Sim {
     }
 
     const left = this.beasts.filter((b) => !got.has(b) && !this.boss.includes(b)).length;
-    const hand = n ? evaluate(list.map((b) => b.kind), left) : 'solo';
+    const drawn = tag === 'ring' || tag === 'ghost', small = drawn && n <= SMALL_RING;
+    // who is in the ring, and whether one species has it to itself
+    const counts = SPECIES.map((s) => list.filter((b) => b.kind === s).length), acts = counts.reduce((a, b) => a + b, 0), top = Math.max(...counts);
+    const wilds = list.filter((b) => b.kind === 'wild').length;
+    const lead = top ? SPECIES[counts.indexOf(top)] : null;
+    const cast = this.has('typecast') > 0 && top >= 2 && top * 2 > acts;
+    const pure = acts + wilds >= 2 && (cast || top === acts) ? lead : null;
+    const kinds = list.map((b) => (cast && isSpecies(b.kind) ? lead! : b.kind));
+    const clown = small && n > 0 && this.has('clownCar') > 0 && ++this.me.smallN % CLOWN_EVERY === 0;
+    // a full clown car is extra acts, not a cleared stage
+    const hand = !n ? 'solo' : clown ? evaluate(kinds.flatMap((k) => [k, k, k]), 1) : evaluate(kinds, left);
     const perfect = tag !== 'echo' && tag !== 'dash' && tag !== 'sore' && tag !== 'dashhit' && info.round >= this.perfectAt && (n >= 2 || hitBoss);
-    if (h.comboT > 0) h.combo++; else h.combo = 1;
+    if (h.comboT > 0) h.combo += 1 + (small ? this.has('shortSpan') : 0); else h.combo = 1 + (small ? this.has('shortSpan') : 0);
     h.comboT = 1;
     if (h.combo >= 2) this.host.sfx('comboUp', h.combo);
     this.sum.bestCombo = Math.max(this.sum.bestCombo, h.combo);
 
     let chips = hitBoss ? 40 + h.act * 25 : 0;
     const pig = this.p.char === 'pigeons';
-    for (const b of list) chips += this.chipsFor(b);
+    list.forEach((b, i) => { chips += this.chipsFor(b, kinds[i]); });
+    if (clown) chips *= 3;
     if (pig) chips *= 3;
     let mult = HANDS[hand].mult;
     if (hand === 'doubleAct' || hand === 'doubleDate') mult += 3 * this.has('twinBilling');
+    if (this.has('mixedNuts')) mult += 2 * this.has('mixedNuts') * Math.max(0, Math.min(5, new Set(kinds.filter(isSpecies)).size + wilds) - 1);
+    if (this.has('longParade') && (hand === 'parade' || hand === 'fullHouse' || hand === 'grandParade')) { mult += this.me.parades; this.me.parades = Math.min(PARADE_CAP, this.me.parades + 2); }
+    if (small) mult += this.has('peanutGallery') * Math.min(5, h.combo - 1);
+    if (tag === 'ring') { mult += 2 * this.has('closeShave') * this.me.shaves; this.me.shaves = 0; }
     if (hitBoss) mult += 1;
     if (duet) mult *= 1.5;
     if (perfect) mult *= Math.pow(2, 1 + this.has('perfectionist'));
@@ -651,6 +695,7 @@ export class Sim {
     const trick = this.has('hatTrick') && this.me.ringN % 3 === 0;
     if (trick) mult *= 3;
     if (this.has('doubleFeature')) mult *= 2;
+    if (this.has('noNet')) mult *= 1 + 0.4 * this.me.nerve;
     if (pig) mult *= 0.5;
     mult = Math.max(0.5, Math.round(mult * 10) / 10);
     const total = Math.round(chips * mult);
@@ -672,9 +717,23 @@ export class Sim {
     if (HANDS[hand].mult >= 7) this.host.sfx('cheer', Math.min(1, HANDS[hand].mult / 20));
     this.host.ring(poly, info.cx, info.cy, res, list, tag);
     if (trick) this.host.text(info.cx, info.cy - 70, 'Hat trick!', true);
-    if (duet) this.host.text(info.cx, info.cy + 60, 'Duet!', true);
+    if (duet) this.host.text(info.cx, info.cy + (clown || (cast && top < acts) ? 100 : 60), 'Duet!', true);
+    if (clown) this.host.text(info.cx, info.cy + 60, 'Clown car!', true);
+    else if (cast && top < acts) this.host.text(info.cx, info.cy + 60, 'Typecast!', true);
     this.remove(list, info.cx, info.cy);
     this.host.emit({ type: 'hand', result: res });
+
+    if (pure && tag !== 'echo') {
+      if (this.has('starTreatment')) this.me.fame[pure] = Math.min(FAME_CAP, (this.me.fame[pure] ?? 0) + 5 * this.has('starTreatment'));
+      if (this.has('cattleCall')) {
+        const c = this.spot();
+        for (let i = 0; i < 2 + this.has('cattleCall') && this.beasts.length < HERD_CAP; i++) {
+          const q = this.inside(c.x + (this.rs() - 0.5) * 130, c.y + (this.rs() - 0.5) * 130, 40);
+          this.beasts.push(this.make(pure, q.x, q.y));
+        }
+      }
+    }
+    this.retally();
 
     if (hitBoss) for (const b of this.boss) {
       b.flash = 1; b.squash = 0.5; b.state = 'stun'; b.stateT = 0; b.hold = 2.2;
@@ -690,9 +749,11 @@ export class Sim {
     if (this.coach === 2 && HANDS[hand].mult >= 2) this.setCoach(3);
     if (h.actScore >= h.quota && this.state === 'act') this.finishAct();
   }
-  private chipsFor(b: Beast) {
-    const prop = ({ rabbit: 'carrot', seal: 'fishBucket', honk: 'pieTin', bear: 'honeyPot', mime: 'invisibleBox' } as Partial<Record<CritterKind, PropId>>)[b.kind];
-    return (b.kind === 'goose' ? 100 : b.kind === 'snip' || b.kind === 'bomb' ? 20 : 10) + 5 * this.has('bigTips') + (prop ? 20 * this.has(prop) : 0);
+  /** `as` = the species it is scored as, when Typecast has given it another part. */
+  private chipsFor(b: Beast, as: CritterKind = b.kind) {
+    const prop = SPECIES_PROP[as];
+    const base = b.kind === 'goose' ? 100 : b.kind === 'snip' || b.kind === 'bomb' ? 20 : 10;
+    return (base + 5 * this.has('bigTips') + (prop ? 20 * this.has(prop) : 0) + (isSpecies(as) ? this.me.fame[as] ?? 0 : 0)) * (b.rattled ? 3 : 1);
   }
   private remove(list: Beast[], cx: number, cy: number) {
     if (!list.length) return;
@@ -717,7 +778,7 @@ export class Sim {
     if (this.want !== null && !this.me.steps) p.angle += clamp(wrap(this.want - p.angle), -1, 1);
     p.dashT = 0.26; p.invuln = Math.max(p.invuln, 0.4); p.squash = -0.35;
     this.hud.dash = 0;
-    this.me.dashCatch = [];
+    this.me.dashCatch = []; this.me.brushed = [];
     this.host.sfx('dash'); this.host.dashed(p.x, p.y);
     if (this.coach === 3) this.setCoach(9);
     if (this.has('dashRing')) this.closeRing(circlePoly(p.x, p.y, 105), 'dash');
@@ -725,7 +786,8 @@ export class Sim {
   private hurt(cause: string, x: number, y: number): boolean {
     const p = this.p;
     if (p.invuln > 0 || p.dead || this.state !== 'act') return false;
-    if (this.god) { p.invuln = 1; return false; }
+    this.me.shaves = 0; this.me.nerve = 0; this.retally();
+    if (this.god) { p.invuln = 1; this.hud.combo = 0; this.hud.comboT = 0; return false; }
     p.hats--; this.hud.hats = p.hats; this.sum.hatsLost++;
     p.invuln = 1.9; p.squash = 0.4;
     const a = Math.atan2(p.y - y, p.x - x);
@@ -1229,18 +1291,28 @@ export class Sim {
       closest = Math.min(closest, d - hitR);
       if (d < hitR) {
         if (p.dashT > 0) {
+          if (this.has('excuseMe') && !this.boss.includes(b) && !this.me.brushed.includes(b)) {
+            this.me.brushed.push(b); b.rattled = true; b.flash = 1; b.near = 1.6;
+            this.nearMiss();
+            this.host.text(p.x, p.y - 88, 'Excuse me!');
+          }
           if (this.p.char === 'fuse' && !this.boss.includes(b) && !this.me.dashCatch.includes(b)) { this.me.dashCatch.push(b); b.flash = 1; b.state = 'stun'; b.stateT = 0; b.squash = 0.5; this.host.sfx('catch', this.me.dashCatch.length); }
           continue;
         }
         if (b.state === 'stun' && !this.boss.includes(b)) continue; // dizzy critters are harmless
         if (this.hurt(this.blame(b.kind), b.x, b.y)) return;
       } else if (d < hitR + 15 && b.near <= 0 && p.invuln <= 0 && b.state !== 'stun') {
-        b.near = 1.6; this.sum.closeCalls++; this.hud.dash = Math.min(1, this.hud.dash + 0.12);
+        b.near = 1.6; this.nearMiss(); this.hud.dash = Math.min(1, this.hud.dash + 0.12);
         this.host.text(p.x, p.y - 88, 'Close!');
       }
     }
     if (p.hats === 1 && closest < 30 && this.me.lastGasp > 6) { this.me.lastGasp = 0; this.host.sfx('gasp', 0.5); }
     this.me.lastGasp += _dt;
+  }
+  private nearMiss() {
+    this.sum.closeCalls++;
+    this.me.shaves = Math.min(SHAVES, this.me.shaves + 1); this.me.nerve = Math.min(NERVES, this.me.nerve + 1);
+    this.retally();
   }
   private blame(k: CritterKind): string {
     return {
