@@ -228,7 +228,8 @@ export class Engine implements EngineApi {
   private hush = () => audio.duck(document.hidden || this.phase === 'paused');
 
   private resize = () => {
-    this.W = window.innerWidth; this.H = window.innerHeight;
+    // a hidden or collapsed window reports zero, which nothing can be drawn into
+    this.W = Math.max(1, window.innerWidth); this.H = Math.max(1, window.innerHeight);
     this.setSize();
     if (this.phase === 'attract' && this.sim) this.attract();
     if (this.sim) this.fit();
@@ -246,7 +247,7 @@ export class Engine implements EngineApi {
     const short = this.H < 480;
     const top = portrait ? 112 : short ? 40 : 66, bot = portrait ? 84 : short ? 14 : 50;
     const { rx, ry } = this.sim;
-    this.sc = Math.min(this.W / (rx * 2 + (portrait ? 36 : 130)), (this.H - top - bot) / (ry * 2 + 70));
+    this.sc = Math.max(0.05, Math.min(this.W / (rx * 2 + (portrait ? 36 : 130)), (this.H - top - bot) / (ry * 2 + 70)));
     this.oy = (top - bot) / 2;
   }
 

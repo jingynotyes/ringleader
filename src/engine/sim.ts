@@ -44,6 +44,8 @@ export interface Host {
   clear(b: Beast[]): void;
 }
 
+const lengthOf = (pts: Pt[]) => { let l = 0; for (let i = 1; i < pts.length; i++) l += dist(pts[i].x, pts[i].y, pts[i - 1].x, pts[i - 1].y); return l; };
+
 export const quotaFor = (act: number, billing: number) => {
   const base = act <= 9
     ? [320, 560, 1000, 1300, 1900, 2600, 3300, 4700, 6500][act - 1]
@@ -238,6 +240,7 @@ export class Sim {
       opts.push(id);
       pool.splice(pool.indexOf(id), 1);
     }
+    if (!opts.length) opts.push('freshHat'); // owns everything: there is always room for another hat
     for (const id of opts) if (!this.sum.seenProps.includes(id)) this.sum.seenProps.push(id);
     this.options = opts.map((id) => ({ id, owned: this.has(id) }));
     this.host.emit({ type: 'draft', options: this.options, rerolls: this.rerolls });
@@ -538,7 +541,8 @@ export class Sim {
       this.host.sfx('bossHit');
     }
     if (tag === 'ring' || tag === 'ghost') {
-      if (this.has('encoreEcho')) this.echoes.push({ poly, t: 1 });
+      // copied: a Möbius ribbon keeps these points, and a turning stage would move shared ones twice
+      if (this.has('encoreEcho')) this.echoes.push({ poly: poly.map((q) => ({ ...q })), t: 1 });
       if (this.has('blackTent')) this.holes.push({ x: info.cx, y: info.cy, t: 0, dur: 3.2 });
       for (let i = 0; i < 3 * this.has('confettiCannon'); i++) this.darts.push({ x: info.cx, y: info.cy, a: Math.random() * TAU, t: 0, target: null });
     }
@@ -705,6 +709,8 @@ export class Sim {
     rot(this.p); this.ribbon.pts.forEach(rot); this.ghost.pts.forEach(rot); this.beasts.forEach(rot);
     this.bananas.forEach(rot); this.holes.forEach(rot);
     for (const e of this.echoes) e.poly.forEach(rot);
+    // the stage is an ellipse, so turning it stretches and squeezes the ribbon
+    for (const rb of [this.ribbon, this.ghost]) rb.len = lengthOf(rb.pts);
   }
 
   private moveBeasts(dt: number) {
