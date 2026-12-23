@@ -3,6 +3,7 @@ import { Engine } from '../engine/engine';
 import { audio } from '../audio/audio';
 import type { DraftOption, EngineApi, EngineEvent, Phase, RunConfig, RunSave, RunSummary, Settings } from '../types';
 import { applyRun, getSave, loadRun, saveRun, setSave, unlockedProps, useSave, type RunResult } from '../meta/save';
+import { carried } from '../meta/crate';
 import { dailyConfig, dailyFor } from '../meta/daily';
 import { clearInvite, readInvite, readWorld } from '../meta/share';
 import { party, useWorld } from '../net/party';
@@ -55,7 +56,7 @@ export function App() {
   }, [curtain]);
   const play = useCallback(() => {
     const s = getSave();
-    begin({ char: s.char, ribbon: s.ribbon, look: s.look, billing: s.billing, pool: unlockedProps(s), seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], tutorial: !s.seenTutorial });
+    begin({ char: s.char, ribbon: s.ribbon, look: s.look, billing: s.billing, pool: unlockedProps(s), seed: (Math.random() * 2 ** 32) >>> 0, daily: null, mutators: [], startProps: [], held: carried(s), tutorial: !s.seenTutorial });
   }, [begin]);
   const carryOn = useCallback(() => {
     const e = window.__ringleader?.engine, run = loadRun();
@@ -166,7 +167,7 @@ export function App() {
     if (code) void party.join(code);
     clearInvite();
   }, [curtain]);
-  useEffect(() => { party.refresh(); }, [save.char, save.ribbon, save.look]);
+  useEffect(() => { party.refresh(); }, [save.char, save.ribbon, save.look, save.held, save.items]);
 
   const onSettings = useCallback((next: Settings) => {
     setSave((s) => ({ ...s, settings: next }));

@@ -53,7 +53,7 @@ export function unpackTrail(s: string): Pt[] {
 // ───────────── snapshots ─────────────
 const BEAST = ['id', 'kind', 'x', 'y', 'vx', 'vy', 'r', 't', 'seed', 'state', 'stateT', 'flash', 'squash', 'scale', 'face', 'marked', 'rattled'] as const satisfies readonly (keyof Beast)[];
 const BODY = ['x', 'y', 'vx', 'vy', 'angle', 'lean', 'wheel', 'hats', 'invuln', 'dashT', 'squash', 't', 'dead'] as const satisfies readonly (keyof Rider['p'])[];
-const HUD = ['hats', 'maxHats', 'dash', 'combo', 'comboT', 'tally'] as const;
+const HUD = ['hats', 'maxHats', 'dash', 'combo', 'comboT', 'tally', 'heldSpent'] as const;
 const SHOW = ['spinV', 'spin', 'dark', 'excite', 'state', 'stateT', 'time', 'actT', 'overT', 'bossType'] as const satisfies readonly (keyof Sim)[];
 const SHARED = ['score', 'act', 'actName', 'actScore', 'quota', 'boss', 'timeLeft', 'overtime', 'tickets', 'event'] as const;
 type Row = unknown[];

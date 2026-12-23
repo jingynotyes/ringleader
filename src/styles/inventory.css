@@ -1,0 +1,31 @@
+/* Held items: the crate, what is in hand, and the shelf. */
+.inventory { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px 30px; }
+.crate { display: grid; grid-template-columns: 250px 1fr; gap: 22px; align-items: center; }
+.crate-stage { position: relative; display: grid; place-items: end center; height: 270px; overflow: hidden; border: 4px solid var(--ink); background: var(--plum); }
+.crate-stage.won { background: repeating-conic-gradient(from 0deg at 50% 45%, var(--mustard) 0 9deg, var(--butter) 9deg 18deg); }
+.crate-stage.won.r-rare { background: repeating-conic-gradient(from 0deg at 50% 45%, var(--mint) 0 9deg, #b5f0dd 9deg 18deg); }
+.crate-stage.won.r-legendary { background: repeating-conic-gradient(from 0deg at 50% 45%, var(--tomato) 0 9deg, var(--mustard) 9deg 18deg); }
+.crate-prize { position: absolute; top: 14px; left: 50%; margin-left: -56px; animation: prize .5s var(--pop); }
+@keyframes prize { from { transform: translateY(120px) scale(.2) rotate(-25deg); opacity: 0; } }
+.crate-say { min-height: 118px; } .crate-say h3 { font-size: 30px; margin-bottom: 6px; } .crate-say p { font-size: 21px; }
+.crate-open { display: inline-flex; align-items: center; gap: 12px; margin-top: 8px; } .crate-open .ticket { font-size: 24px; } .crate-open:disabled .ticket { opacity: .6; }
+.odds { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 16px; } .odds div { display: flex; gap: 6px; } .odds dt { font-weight: 600; } .odds dd { font-weight: 800; }
+.in-hand { border-left: 4px solid var(--ink); padding-left: 24px; align-self: stretch; }
+.in-hand-item { display: flex; align-items: center; gap: 12px; margin-top: 12px; } .in-hand-item canvas { flex: none; } .in-hand-item b { display: block; font: 400 20px/1.15 var(--display); margin-bottom: 2px; }
+.in-hand-note { margin-top: 14px; padding-top: 10px; border-top: 2px solid var(--ink); }
+.shelf { grid-column: 1 / -1; } .shelf h3 { padding-bottom: 8px; border-bottom: 4px solid var(--ink); } .shelf h3 small { font: 700 19px/1 var(--text); }
+.shelf ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; } .shelf li { display: grid; }
+.held { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 10px; min-height: 92px; border: 3px solid #0000; line-height: 1.15; } .held canvas { flex: none; }
+.held > span { flex: 1; min-width: 0; } .held > span > span:last-child { display: block; } .held b { display: block; font: 400 18px/1.15 var(--display); padding-right: 34px; } .held.r-legendary b { color: var(--rust); }
+button.held:hover { background: var(--butter); } .held[aria-pressed='true'] { background: var(--mustard); border-color: var(--ink); }
+.held[aria-pressed='true']::after { content: 'Held'; position: absolute; top: 6px; right: 6px; background: var(--tomato); color: var(--cream); font: 800 15px/1 var(--text); padding: 2px 6px 4px; border: 2px solid var(--ink); }
+.held.unknown canvas { filter: brightness(0) opacity(.6); } .held.unknown { color: #7a604c; }
+.pips { display: flex; gap: 3px; margin: 3px 0; } .pips i { width: 16px; height: 9px; border: 2px solid var(--ink); background: var(--cream); } .pips i.on { background: var(--tomato); }
+/* The held item leads the row of props during a show. */
+.hud-prop.hud-held { border-radius: 50%; background: var(--butter); } .hud-prop.hud-held.r-rare { background: var(--mint); } .hud-prop.hud-held.r-legendary { background: var(--mustard); } .hud-held.spent canvas { filter: grayscale(1) opacity(.45); }
+
+@media (max-width: 900px) { .inventory { grid-template-columns: minmax(0, 1fr); } .in-hand { border-left: 0; padding-left: 0; } .shelf ul { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 700px) {
+  .crate { grid-template-columns: minmax(0, 1fr); gap: 12px; } .crate-stage { height: 230px; } .crate-say { min-height: 104px; } .crate-say h3 { font-size: 25px; }
+  .shelf ul { grid-template-columns: minmax(0, 1fr); gap: 4px; } .held { min-height: 76px; }
+}

@@ -1,6 +1,6 @@
-import { ACT_NAMES, CHARACTERS, CRITTERS, EVENTS, FAME_CAP, FINAL_ACT, HANDS, PARADE_CAP, PERFECT_ROUNDNESS, POUNCE, PROPS, SPECIES } from '../content';
+import { ACT_NAMES, CHARACTERS, CRITTERS, EVENTS, FAME_CAP, FINAL_ACT, HANDS, HELD, PARADE_CAP, PERFECT_ROUNDNESS, POUNCE, PROPS, SPECIES } from '../content';
 import type {
-  Critter, CritterKind, DraftOption, EngineEvent, EventId, HandResult, HudState, PartyMember, Player, PropId, RunConfig, RunSave, RunSummary, Sfx, Species,
+  Critter, CritterKind, DraftOption, EngineEvent, EventId, HandResult, Held, HeldId, HudState, PartyMember, Player, PropId, RunConfig, RunSave, RunSummary, Sfx, Species,
 } from '../types';
 import { evaluate } from './hands';
 import { circlePoly, clamp, dist, distToSeg, inPoly, makeRng, pickWeighted, polyInfo, segHit, TAU, wrap, type Pt, type Rng } from './math';
@@ -28,7 +28,7 @@ export interface Dart { x: number; y: number; a: number; t: number; target: Beas
 interface Echo { poly: Pt[]; t: number; by: Rider }
 
 /** The parts of the HUD that belong to one rider. Everything else on it is the whole show's. */
-const OWN_HUD = ['hats', 'maxHats', 'dash', 'combo', 'comboT', 'props', 'tally'] as const satisfies readonly (keyof HudState)[];
+const OWN_HUD = ['hats', 'maxHats', 'dash', 'combo', 'comboT', 'props', 'tally', 'held', 'heldSpent'] as const satisfies readonly (keyof HudState)[];
 export type OwnHud = Pick<HudState, (typeof OWN_HUD)[number]>;
 /** Where a rider on another computer says they are. `dash` counts dashes, so a lost message cannot lose one. */
 export interface Step { x: number; y: number; angle: number; lean: number; dash: number }
@@ -51,6 +51,7 @@ export interface Rider {
   shaves: number;    // Close Shave: near misses waiting for the next ring
   nerve: number;     // No Net: near misses since the act began or the last hit
   smallN: number;    // Clown Car: small rings this act
+  opened: boolean;   // Starter Pistol: scored a ring this act
   brushed: Beast[];  // Excuse Me: passed during this dash
   /** left the world; the seat stays so nobody else's number changes */
   gone: boolean;
@@ -59,8 +60,9 @@ export interface Rider {
   /** every turn the show forced on this rider, added up, so the other computer can copy it */
   turned: number;
 }
+const worth = (h: Held | null | undefined, id: HeldId) => (h?.id === id ? HELD[id].levels[h.level - 1] ?? 0 : 0);
 const newRibbon = (): Ribbon => ({ pts: [], len: 0, cut: 0, hot: 0, cool: 0 });
-export const partyOf = (cfg: RunConfig): PartyMember[] => [{ char: cfg.char, ribbon: cfg.ribbon, look: cfg.look, pool: cfg.pool }, ...(cfg.party ?? [])];
+export const partyOf = (cfg: RunConfig): PartyMember[] => [{ char: cfg.char, ribbon: cfg.ribbon, look: cfg.look, held: cfg.held, pool: cfg.pool }, ...(cfg.party ?? [])];
 /** More riders score faster, so the crowd wants more. */
 export const partyQuota = (n: number) => 1 + 0.75 * (n - 1);
 
@@ -158,23 +160,31 @@ export class Sim {
       closeCalls: 0, maxOvertime: 0, secrets: [],
     };
     this.each(() => { for (const id of cfg.startProps) this.addProp(id); });
+    // a trunk packed with its own dice, so carrying one changes nothing else about the show
+    this.each(() => {
+      const packed = makeRng(cfg.seed ^ 0x7a11c0de ^ (this.me.seat * 7919));
+      for (let i = this.held('travelTrunk'); i > 0; i--) {
+        const fits = this.me.who.pool.filter((id) => PROPS[id].rarity === 'common' && this.has(id) < PROPS[id].max);
+        if (fits.length) this.addProp(fits[Math.floor(packed() * fits.length)]);
+      }
+    });
   }
   private makeRider(who: PartyMember, seat: number, of: number): Rider {
     const ch = CHARACTERS[who.char], cfg = this.cfg;
     let hats = ch.hats - (cfg.billing >= 3 ? 1 : 0);
     if (cfg.mutators.includes('oneHat')) hats = 1;
-    hats = Math.max(1, hats);
+    hats = Math.max(1, hats) + worth(who.held, 'hatBox');
     const p: Player = { x: (seat - (of - 1) / 2) * 120, y: this.ry * 0.35, vx: 0, vy: 0, angle: -Math.PI / 2, lean: 0, wheel: 0, hats, invuln: 1.5, dashT: 0, squash: 0, t: 0, char: who.char, look: who.look, dead: false };
     const hud: HudState = {
       score: 0, act: 0, actName: '', actScore: 0, quota: 1, boss: null, timeLeft: 0, overtime: false, hats, maxHats: hats,
-      combo: 0, comboT: 0, dash: 1, tickets: 0, props: [], tally: {}, event: null,
+      combo: 0, comboT: 0, dash: 1, tickets: 0, props: [], tally: {}, event: null, held: who.held ?? null, heldSpent: false,
     };
     // everyone after the first reads and writes the show's numbers on the first rider's HUD
     if (seat) for (const k of Object.keys(hud) as (keyof HudState)[]) if (!(OWN_HUD as readonly string[]).includes(k))
       Object.defineProperty(hud, k, { enumerable: true, get: () => this.riders[0].hud[k], set: (v) => { (this.riders[0].hud as unknown as Record<string, unknown>)[k] = v; } });
     return {
-      seat, who, p, ribbon: newRibbon(), ghost: newRibbon(), hud, lv: {}, want: null, slip: 0, options: [], rerolls: 3, dashCatch: [], ringN: 0, lastGasp: 99,
-      fame: {}, parades: 0, shaves: 0, nerve: 0, smallN: 0, brushed: [],
+      seat, who, p, ribbon: newRibbon(), ghost: newRibbon(), hud, lv: {}, want: null, slip: 0, options: [], rerolls: 3 + worth(who.held, 'blackBook'), dashCatch: [], ringN: 0, lastGasp: 99,
+      fame: {}, parades: 0, shaves: 0, nerve: 0, smallN: 0, brushed: [], opened: false,
       gone: false, steps: null, dashes: 0, quietT: 0, turned: 0,
     };
   }
@@ -239,10 +249,14 @@ export class Sim {
   has(id: PropId) { return this.lv[id] ?? 0; }
   /** the most of a prop that anyone has, for props that change who turns up */
   private party(id: PropId) { return this.riders.reduce((n, r) => Math.max(n, r.gone ? 0 : r.lv[id] ?? 0), 0); }
+  /** What the held item is worth at its level, or 0 when it is not the one being carried. */
+  private held(id: HeldId) { return worth(this.me.who.held, id); }
+  /** the most that anyone's is worth, for held items that change the whole show */
+  private partyHeld(id: HeldId) { return Math.max(0, ...this.crew.map((r) => worth(r.who.held, id))); }
   private mut(m: RunConfig['mutators'][number]) { return this.cfg.mutators.includes(m); }
   get speed() { return 305 * CHARACTERS[this.p.char].speed * (1 + 0.12 * this.has('greasedWheel')) * (this.mut('speedy') ? 1.18 : 1); }
-  get turn() { return 4.9 * CHARACTERS[this.p.char].turn * (1 + 0.25 * this.has('tightTurns')) * (1 + 0.06 * this.has('greasedWheel')); }
-  get ribbonMax() { return 980 * CHARACTERS[this.p.char].ribbon * (1 + 0.3 * this.has('longRibbon')); }
+  get turn() { return 4.9 * CHARACTERS[this.p.char].turn * (1 + 0.25 * this.has('tightTurns')) * (1 + 0.06 * this.has('greasedWheel')) * (1 + this.held('swivelSeat') / 100); }
+  get ribbonMax() { return 980 * CHARACTERS[this.p.char].ribbon * (1 + 0.3 * this.has('longRibbon')) * (1 + this.held('spareSpool') / 100); }
   get dashCd() { return 2.6 / CHARACTERS[this.p.char].dash / (1 + 0.25 * this.has('whistle')); }
   get comboWindow() { return 5 + 1.5 * this.has('crowdPleaser'); }
   get perfectAt() { return PERFECT_ROUNDNESS - 0.05 * this.has('perfectionist'); }
@@ -282,10 +296,11 @@ export class Sim {
     h.boss = this.bossType && { bertha: 'Big Bertha', twins: 'The Flying Twins', critic: 'The Critic' }[this.bossType];
     h.actName = n <= 9 ? ACT_NAMES[n - 1] : h.boss ?? `Encore ${n - FINAL_ACT}`;
     h.timeLeft = this.bossType ? 60 : this.cfg.tutorial && n === 1 ? 70 : 36 + Math.min(8, n);
+    h.timeLeft += this.partyHeld('pocketWatch');
     h.overtime = false;
     h.event = null;
     this.actT = 0; this.overT = 0; this.eventT = 0; this.eventTick = 0; this.actRings = 0;
-    this.each(() => { this.me.shaves = 0; this.me.nerve = 0; this.me.smallN = 0; this.me.brushed = []; this.retally(); });
+    this.each(() => { this.me.shaves = 0; this.me.nerve = 0; this.me.smallN = 0; this.me.brushed = []; this.me.opened = false; this.retally(); });
     this.eventAt = this.bossType ? 16 + this.rs() * 6 : n === 1 ? 14 : 7 + this.rs() * 4;
     this.spawnT = 0.25;
     // its own dice, so a visit never changes the rest of the show
@@ -327,7 +342,7 @@ export class Sim {
     if (h.overtime) this.sum.maxOvertime = Math.max(this.sum.maxOvertime, this.overT);
     const bonus = h.overtime ? 0 : Math.round((h.timeLeft * h.quota) / 100);
     if (bonus) { h.score += bonus; this.host.text(this.p.x, this.p.y - 130, `Early finish +${bonus.toLocaleString()}`, true); }
-    h.tickets += Math.round((3 + h.act + (this.bossType ? 6 : 0)) * (1 + 0.25 * this.cfg.billing));
+    h.tickets += Math.round((3 + h.act + (this.bossType ? 6 : 0)) * (1 + 0.25 * this.cfg.billing) * (1 + this.partyHeld('luckyPenny') / 100));
     if (this.bossType) {
       const ids: CritterKind[] = this.bossType === 'twins' ? ['twinA', 'twinB'] : [this.bossType];
       this.sum.bossesBeaten.push(...ids);
@@ -387,6 +402,7 @@ export class Sim {
     return JSON.parse(JSON.stringify({
       v: 1, stage, cfg: this.cfg, act: h.act, score: h.score, hats: h.hats, maxHats: h.maxHats, tickets: h.tickets, props: h.props,
       rerolls: this.rerolls, won: this.won, time: this.time, sum: this.sum, fame: this.me.fame, parades: this.me.parades,
+      heldSpent: h.heldSpent,
     } satisfies RunSave));
   }
   restore(r: RunSave) {
@@ -396,6 +412,7 @@ export class Sim {
     for (const id of r.props) this.addProp(id);
     this.p.hats = h.hats = r.hats; h.maxHats = r.maxHats;
     h.score = r.score; h.tickets = r.tickets; h.act = r.act;
+    h.heldSpent = r.heldSpent ?? false;
     this.rerolls = r.rerolls; this.won = r.won; this.time = r.time; this.sum = { ...this.sum, ...r.sum };
     this.rs = makeRng(this.cfg.seed ^ (r.act * 7919)); this.rd = makeRng(this.cfg.seed ^ (r.act * 104729));
   }
@@ -703,6 +720,7 @@ export class Sim {
     if (small) mult += this.has('peanutGallery') * Math.min(5, h.combo - 1);
     if (tag === 'ring') { mult += 2 * this.has('closeShave') * this.me.shaves; this.me.shaves = 0; }
     if (hitBoss) mult += 1;
+    if (n >= 3) mult += this.held('megaphone');
     if (duet) mult *= 1.5;
     if (perfect) mult *= Math.pow(2, 1 + this.has('perfectionist'));
     mult *= 1 + 0.1 * Math.min(20, h.combo - 1);
@@ -712,6 +730,10 @@ export class Sim {
     if (this.has('doubleFeature')) mult *= 2;
     if (this.has('noNet')) mult *= 1 + 0.4 * this.me.nerve;
     if (pig) mult *= 0.5;
+    const opener = !this.me.opened && this.held('starterPistol');
+    this.me.opened = true;
+    if (opener) mult *= opener;
+    mult *= 1 + this.held('goldenCane') / 100;
     mult = Math.max(0.5, Math.round(mult * 10) / 10);
     const total = Math.round(chips * mult);
     const res: HandResult = { hand, name: HANDS[hand].name, chips, mult, total, count: n, roundness: info.round, perfect, combo: h.combo, hitBoss };
@@ -732,6 +754,7 @@ export class Sim {
     if (HANDS[hand].mult >= 7) this.host.sfx('cheer', Math.min(1, HANDS[hand].mult / 20));
     this.host.ring(poly, info.cx, info.cy, res, list, tag);
     if (trick) this.host.text(info.cx, info.cy - 70, 'Hat trick!', true);
+    if (opener) this.host.text(info.cx, info.cy - 105, 'Opening shot!', true);
     if (duet) this.host.text(info.cx, info.cy + (clown || (cast && top < acts) ? 100 : 60), 'Duet!', true);
     if (clown) this.host.text(info.cx, info.cy + 60, 'Clown car!', true);
     else if (cast && top < acts) this.host.text(info.cx, info.cy + 60, 'Typecast!', true);
@@ -808,8 +831,17 @@ export class Sim {
     if (p.invuln > 0 || p.dead || this.state !== 'act') return false;
     this.me.shaves = 0; this.me.nerve = 0; this.retally();
     if (this.god) { p.invuln = 1; this.hud.combo = 0; this.hud.comboT = 0; return false; }
-    p.hats--; this.hud.hats = p.hats; this.sum.hatsLost++;
-    p.invuln = 1.9; p.squash = 0.4;
+    p.hats--; this.sum.hatsLost++;
+    const net = this.held('safetyNet');
+    if (p.hats <= 0 && net && !this.hud.heldSpent) {
+      this.hud.heldSpent = true;
+      p.hats = net; this.hud.maxHats = Math.max(this.hud.maxHats, net);
+      if (this.riders.length > 1) this.host.text(p.x, p.y - 130, 'The net held!', true);
+      else this.host.emit({ type: 'toast', text: 'The net held. It will not hold twice.' });
+      this.host.sfx('unlock');
+    }
+    this.hud.hats = p.hats;
+    p.invuln = 1.9 + this.held('smellingSalts'); p.squash = 0.4;
     const a = Math.atan2(p.y - y, p.x - x);
     this.turnBy(clamp(wrap(a - p.angle), -1.2, 1.2));
     this.host.hurt(p.x, p.y, p.hats); this.host.sfx('hurt');

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { audio } from '../audio/audio';
-import { drawEmblem, drawHat, drawPortrait, drawPropIcon } from '../art/index';
-import type { CharacterId, CritterKind, HatId, Look, PropId } from '../types';
+import { drawEmblem, drawHat, drawHeldIcon, drawPortrait, drawPropIcon } from '../art/index';
+import type { CharacterId, CritterKind, HatId, HeldId, Look, PropId } from '../types';
 import { getSave } from '../meta/save';
 
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -64,6 +64,8 @@ export const Portrait = ({ kind, look, ...p }: { kind: CritterKind | CharacterId
   <Sprite {...p} draw={(c, s, t) => drawPortrait(c, kind, s, t, look)} />;
 export const PropIcon = ({ id, ...p }: { id: PropId; size: number; className?: string; label?: string }) =>
   <Sprite {...p} draw={(c, s) => drawPropIcon(c, id, s)} />;
+export const HeldIcon = ({ id, ...p }: { id: HeldId; size: number; className?: string; label?: string }) =>
+  <Sprite {...p} draw={(c, s) => drawHeldIcon(c, id, s)} />;
 export const Emblem = (p: { size: number; live?: boolean; className?: string }) => <Sprite {...p} draw={(c, s, t) => drawEmblem(c, s, t)} />;
 export const Hat = ({ hat, ...p }: { hat?: HatId; size: number; className?: string }) => <Sprite {...p} draw={(c, s) => drawHat(c, s / 2, s / 2, 0, s / 37, hat)} />;
 

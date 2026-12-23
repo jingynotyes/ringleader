@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import type { CharacterId, CritterKind, HandId, PropId, RibbonId, RunSave, RunSummary, Settings } from '../types';
-import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, FAME_CAP, HANDS, PARADE_CAP, MUTATORS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS, SPECIES } from '../content';
+import type { CharacterId, CritterKind, HandId, Held, HeldId, PropId, RibbonId, RunSave, RunSummary, Settings } from '../types';
+import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, FAME_CAP, HANDS, HELD, HELD_IDS, PARADE_CAP, MUTATORS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS, SPECIES } from '../content';
 import { FEATS, FEAT_BY_ID, type Feat, type Lifetime } from './feats';
 import type { Look, LookSlot } from '../types';
 import { LOOKS, LOOK_SLOTS, PLAIN } from '../content';
@@ -19,6 +19,12 @@ export interface Save {
   /** Cosmetics paid for with tickets. Ones that come with a feat are not listed: having the feat is having the item. */
   wardrobe: Record<LookSlot, string[]>;
   look: Look;
+  /** held items won from crates → level, from 1. Key present = owned */
+  items: Partial<Record<HeldId, number>>;
+  /** the one being carried */
+  held: HeldId | null;
+  /** crates opened, ever */
+  crates: number;
   life: Lifetime;
   best: { score: number[]; act: number; combo: number; biggest: number; hand: { hand: HandId; total: number } | null };
   /** key present = discovered. Props count how often they were picked, so 0 means seen but snubbed. */
@@ -43,6 +49,7 @@ export function freshSave(): Save {
   return {
     v: VERSION, tickets: 0, chars: ['barnaby'], ribbons: ['classic'], char: 'barnaby', ribbon: 'classic', billing: 0, maxBilling: 0,
     wardrobe: { hat: [], coat: [], wheel: [] }, look: { ...PLAIN },
+    items: {}, held: null, crates: 0,
     life: { runs: 0, wins: 0, time: 0, loops: 0, perfects: 0, score: 0, tickets: 0, hatsLost: 0, closeCalls: 0, hands: {}, caught: {}, bosses: {}, chars: {}, dailies: 0, knocks: 0 },
     best: { score: BILLINGS.map(() => 0), act: 0, combo: 0, biggest: 0, hand: null },
     found: { hands: {}, props: {}, critters: {} },
@@ -78,6 +85,14 @@ export function ownsLook(s: Pick<Save, 'wardrobe' | 'feats'>, slot: LookSlot, id
   return u.type === 'free' || (u.type === 'feat' ? !!s.feats[u.feat] : s.wardrobe[slot].includes(id));
 }
 
+/** A level the item really has. */
+const level = (id: HeldId, v: unknown) => Math.floor(num(v, 1, 1, HELD[id].levels.length));
+/** Null for anything that is not a held item. */
+export function parseHeld(v: unknown): Held | null {
+  const h = obj(v) as Partial<Held>;
+  return has(HELD, h.id) ? { id: h.id!, level: level(h.id!, h.level) } : null;
+}
+
 export function parseSave(raw: string | null): Save {
   const d = freshSave();
   if (!raw) return d;
@@ -91,6 +106,7 @@ export function parseSave(raw: string | null): Save {
   const bindings = { ...d.settings.bindings };
   for (const k of Object.keys(bindings) as (keyof typeof bindings)[]) if (typeof bind[k] === 'string' && bind[k]) bindings[k] = bind[k] as string;
   if (new Set(Object.values(bindings)).size < 6) Object.assign(bindings, DEFAULT_SETTINGS.bindings);
+  const items = Object.fromEntries(HELD_IDS.filter((id) => has(obj(s.items), id)).map((id) => [id, level(id, obj(s.items)[id])])) as Save['items'];
   const n = (k: keyof Lifetime) => num(life[k]);
   const feats = counts(s.feats, FEAT_BY_ID) as Record<string, number>;
   const closet = obj(s.wardrobe), look = parseLook(s.look);
@@ -101,6 +117,7 @@ export function parseSave(raw: string | null): Save {
     char: chars.includes(s.char as CharacterId) ? (s.char as CharacterId) : 'barnaby',
     ribbon: ribbons.includes(s.ribbon as RibbonId) ? (s.ribbon as RibbonId) : 'classic',
     billing: Math.floor(num(s.billing, 0, 0, maxBilling)),
+    items, held: has(items, s.held) ? (s.held as HeldId) : null, crates: Math.floor(num(s.crates)),
     life: {
       runs: n('runs'), wins: n('wins'), time: n('time'), loops: n('loops'), perfects: n('perfects'), score: n('score'), tickets: n('tickets'),
       hatsLost: n('hatsLost'), closeCalls: n('closeCalls'), dailies: n('dailies'), knocks: n('knocks'),
@@ -156,6 +173,7 @@ export function parseRun(raw: string | null): RunSave | null {
         ...r.cfg, pool: props(r.cfg.pool), startProps: props(r.cfg.startProps), mutators: r.cfg.mutators.filter((m) => has(MUTATORS, m)),
         billing: Math.floor(num(r.cfg.billing, 0, 0, BILLINGS.length - 1)), seed: num(r.cfg.seed),
         look: parseLook(r.cfg.look),
+        held: parseHeld(r.cfg.held),
       },
     };
   } catch { return null; }

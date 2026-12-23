@@ -79,11 +79,18 @@ export type WheelId = 'own' | 'wagon' | 'daisy' | 'record' | 'donut' | 'pizza' |
 export interface Look { hat: HatId; coat: CoatId; wheel: WheelId }
 export type LookSlot = keyof Look;
 
+/** Things won from crates. One can be carried into a show. */
+export type HeldId =
+  | 'spareSpool' | 'swivelSeat' | 'pocketWatch' | 'smellingSalts' | 'blackBook' | 'luckyPenny'
+  | 'hatBox' | 'starterPistol' | 'travelTrunk' | 'megaphone'
+  | 'safetyNet' | 'goldenCane';
+export interface Held { id: HeldId; level: number }
+
 export type RibbonId = 'classic' | 'mustard' | 'mint' | 'licorice' | 'candy' | 'gold' | 'rainbow';
 
 /** What one player brings to a show with friends. */
 /** What a rider brings to a show. */
-export interface PartyMember { char: CharacterId; ribbon: RibbonId; look?: Look; /** props they have unlocked */ pool: PropId[] }
+export interface PartyMember { char: CharacterId; ribbon: RibbonId; look?: Look; held?: Held | null; /** props they have unlocked */ pool: PropId[] }
 
 export interface RunConfig {
   char: CharacterId;
@@ -97,6 +104,8 @@ export interface RunConfig {
   daily: string | null;         // 'YYYY-MM-DD' or null
   mutators: MutatorId[];
   startProps: PropId[];
+  /** held item carried into this show. Left out of the daily, which is the same for everyone */
+  held?: Held | null;
   /** show first-run coaching prompts */
   tutorial: boolean;
   /** everyone else in the world, in seat order. The player whose computer runs the show is not listed. */
@@ -149,6 +158,9 @@ export interface HudState {
   props: PropId[];
   /** short labels for owned props that are building something up, e.g. '+15'. Replaced, never mutated */
   tally: Partial<Record<PropId, string>>;
+  held: Held | null;
+  /** the held item only works once, and has */
+  heldSpent: boolean;
   event: EventId | null;
 }
 
@@ -178,6 +190,7 @@ export interface RunSave {
   rerolls: number; won: boolean; time: number; sum: RunSummary;
   /** Star Treatment chips per species and Long Parade count; missing from runs saved before those props */
   fame?: Partial<Record<Species, number>>; parades?: number;
+  heldSpent?: boolean;
 }
 
 /** What React talks to. Implemented by src/engine/engine.ts */

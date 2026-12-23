@@ -5,7 +5,8 @@ import type { DataConnection, Peer } from 'peerjs';
 import { RIBBON_IDS } from '../content';
 import type { EngineApi, Look, PartyMember, RibbonId, RunConfig } from '../types';
 import { isChar, isProp, isRibbon, type GuestMsg, type HostMsg } from '../engine/wire';
-import { getSave, parseLook, unlockedProps } from '../meta/save';
+import { carried } from '../meta/crate';
+import { getSave, parseHeld, parseLook, unlockedProps } from '../meta/save';
 
 /** Raise this whenever the messages change, so that two versions of the game never try to play together. */
 const VERSION = 1;
@@ -36,14 +37,14 @@ interface Friend { conn: DataConnection; fast: RTCDataChannel | null; heard: num
 const NONE: World = { status: 'none', code: '', host: false, members: [], showing: false, note: '' };
 export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
 const newCode = () => [...crypto.getRandomValues(new Uint32Array(5))].map((n) => LETTERS[n % LETTERS.length]).join('');
-const myself = (): PartyMember => { const s = getSave(); return { char: s.char, ribbon: s.ribbon, look: s.look, pool: unlockedProps(s) }; };
+const myself = (): PartyMember => { const s = getSave(); return { char: s.char, ribbon: s.ribbon, look: s.look, held: carried(s), pool: unlockedProps(s) }; };
 
 /** Null for anything that is not a rider this version knows. */
 export function readMember(v: unknown): PartyMember | null {
   const m = v as Partial<PartyMember> | null;
   if (!m || !isChar(m.char) || !isRibbon(m.ribbon) || !Array.isArray(m.pool)) return null;
   const pool = [...new Set(m.pool)].filter(isProp);
-  return pool.length ? { char: m.char!, ribbon: m.ribbon!, look: parseLook(m.look), pool } : null;
+  return pool.length ? { char: m.char!, ribbon: m.ribbon!, look: parseLook(m.look), held: parseHeld(m.held), pool } : null;
 }
 /** Two riders with the same ribbon could not tell whose is whose, so the later one borrows another. */
 export function sortRibbons(list: PartyMember[]): PartyMember[] {

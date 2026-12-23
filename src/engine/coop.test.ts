@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CritterKind } from '../types';
+import type { CritterKind, Held } from '../types';
 import { Bot } from './bot';
 import { circlePoly, dist, makeRng, type Pt } from './math';
 import { partyQuota, quotaFor, Sim } from './sim';
@@ -94,6 +94,72 @@ describe('leaving', () => {
     s.leave(1);
     expect(s.state).toBe('act');
     expect(s.hud.act).toBe(5);
+  });
+});
+
+describe('what each rider brings', () => {
+  const bring = (...held: (Held | null)[]) => {
+    const cfg = config({ riders: held.length, seed: 3 });
+    cfg.held = held[0]; cfg.party!.forEach((m, i) => { m.held = held[i + 1]; });
+    const s = new Sim(cfg, ...STAGE, quietHost());
+    s.startAct(4);
+    for (const r of s.riders) r.p.invuln = 0;
+    return s;
+  };
+  const splat = (s: Sim, seat: number) => {
+    const { p } = s.riders[seat];
+    p.hats = 1; p.invuln = 0;
+    s.shots = [{ type: 'tomato', x: p.x, y: p.y, fx: 0, fy: 0, t: 1, dur: 1, r: 44 }];
+    s.riders.forEach((r, i) => { if (i !== seat) r.p.invuln = 1; });
+    s.update(1 / 120);
+  };
+  it('gives a held item only to the rider carrying it', () => {
+    const s = bring({ id: 'blackBook', level: 3 }, { id: 'safetyNet', level: 1 });
+    expect(s.riders.map((r) => r.rerolls)).toEqual([6, 3]);
+    expect(s.riders.map((r) => r.hud.held?.id)).toEqual(['blackBook', 'safetyNet']);
+    splat(s, 1);
+    expect(s.riders[1].p.dead).toBe(false);
+    expect(s.riders.map((r) => r.hud.heldSpent)).toEqual([false, true]);
+    splat(s, 1);
+    expect(s.riders[1].p.dead).toBe(true);
+    splat(s, 0);
+    expect(s.riders[0].p.dead).toBe(true);
+  });
+  it('lets a friend’s ring go first without using up a Starter Pistol', () => {
+    let shots = 0;
+    const s = new Sim({ ...config({ riders: 2, seed: 3 }), held: { id: 'starterPistol', level: 1 } }, ...STAGE, quietHost({ text: (_x, _y, t) => { shots += +(t === 'Opening shot!'); } }));
+    s.startAct(4);
+    for (let i = 0; i < 90; i++) s.update(1 / 120);
+    s.beasts.length = 2; s.hud.quota = 1e9;
+    put(s, 0, 'honk', -300, 0); put(s, 1, 'honk', 300, 0);
+    s.as(s.riders[1], () => s.closeRing(circlePoly(-300, 0, 60), 'ring'));
+    expect(shots).toBe(0);
+    s.closeRing(circlePoly(300, 0, 60), 'ring');
+    expect(shots).toBe(1);
+  });
+  it('gives everyone the longer act from the best Pocket Watch, once', () => {
+    const plain = bring(null, null, null), long = bring(null, { id: 'pocketWatch', level: 1 }, { id: 'pocketWatch', level: 3 });
+    expect(long.hud.timeLeft - plain.hud.timeLeft).toBeCloseTo(7);
+  });
+  it('counts near misses and small rings for each rider, and tells their own screen', () => {
+    const cfg = config({ riders: 2, seed: 3, props: ['clownCar'] });
+    const s = new Sim(cfg, ...STAGE, quietHost()), guest = new Sim(cfg, ...STAGE, quietHost());
+    s.startAct(4);
+    for (let i = 0; i < 90; i++) s.update(1 / 120);
+    s.beasts.length = 1; s.hud.quota = 1e9; put(s, 0, 'honk', 300, 0); s.beasts[0].rattled = true;
+    guest.seat = 1; guest.me = guest.riders[1];
+    const m = new Mirror(guest);
+    m.apply(JSON.parse(JSON.stringify(snapshot(s, 1, [0, 0]))));
+    expect(guest.beasts[0].rattled).toBe(true);
+    const before = guest.hud.tally;
+    expect(before).toEqual({ clownCar: '1/3' });
+    s.as(s.riders[1], () => s.closeRing(circlePoly(300, 0, 60), 'ring'));
+    expect(s.riders.map((r) => r.hud.tally.clownCar)).toEqual(['1/3', '2/3']);
+    m.apply(JSON.parse(JSON.stringify(snapshot(s, 2, [0, 0]))));
+    expect(guest.hud.tally).toEqual({ clownCar: '2/3' });
+    const same = guest.hud.tally;
+    m.apply(JSON.parse(JSON.stringify(snapshot(s, 3, [0, 0]))));
+    expect(guest.hud.tally).toBe(same); // the HUD redraws only when it changes
   });
 });
 
