@@ -185,8 +185,8 @@ export function App() {
       {engine && phase === 'draft' && draft && <Draft key={draft.deal} {...draft} onPick={(id) => engine.pickProp(id)} company={!!company} onReroll={() => engine.reroll()} />}
       {engine && phase === 'paused' && !victory && !end && <PauseMenu hidden={!!panel} company={company} restartKey={restartKeyFree(save.settings)} onResume={() => engine.resume()} onRestart={replay} onSettings={() => setPanel('settings')} onQuit={toMenu} />}
       {engine && victory && !end && <Victory score={engine.hud.score} waiting={company === 'guest'} onChoose={(go) => { setVictory(false); engine.encore(go); }} />}
-      {end && <EndScreen {...end} hidden={!!panel} company={end.summary.party && world.status === 'lobby' ? (world.host ? 'host' : 'guest') : null} onReplay={replay} onMenu={toMenu} />}
-      {panel && <Panel id={panel} save={save} onClose={() => setPanel(null)} onSettings={onSettings} onDaily={playDaily} onStartWorld={() => party.start()} dailyNote={invite?.note} />}
+      {end && <EndScreen {...end} result={{ ...end.result, save }} hidden={!!panel} company={end.summary.party && world.status === 'lobby' ? (world.host ? 'host' : 'guest') : null} onReplay={replay} onMenu={toMenu} onBoard={() => setPanel('board')} />}
+      {panel && <Panel id={panel} save={save} onClose={() => setPanel(null)} onSettings={onSettings} onDaily={playDaily} onStartWorld={() => party.start()} dailyNote={invite?.note} board={end && !end.summary.daily ? 'all' : 'daily'} />}
     </div>
   );
 }

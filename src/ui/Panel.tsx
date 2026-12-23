@@ -7,15 +7,16 @@ import { dailyFor, dailyStreak } from '../meta/daily';
 import { Btn, Meter, Portrait, PropIcon, Rule, Ticket, fmt, keyName } from './bits';
 import { Dressing } from './Dressing';
 import { RingDemo } from './RingDemo';
+import { Leaderboard } from './Leaderboard';
 import { Inventory } from './Inventory';
 import { SettingsPanel } from './Settings';
 import { Worlds } from './Worlds';
 import type { PanelId } from './Title';
 
-interface Props { id: PanelId; save: Save; onClose: () => void; onSettings: (s: Settings) => void; onDaily: () => void; onStartWorld: () => void; dailyNote?: string }
-const TITLES: Record<PanelId, string> = { daily: 'Daily show', worlds: 'Worlds', dressing: 'Dressing room', inventory: 'Held items', collection: 'Collection', stats: 'Stats', how: 'How to play', settings: 'Settings' };
+interface Props { id: PanelId; save: Save; onClose: () => void; onSettings: (s: Settings) => void; onDaily: () => void; onStartWorld: () => void; dailyNote?: string; board: 'daily' | 'all' }
+const TITLES: Record<PanelId, string> = { daily: 'Daily show', board: 'Leaderboard', worlds: 'Worlds', dressing: 'Dressing room', inventory: 'Held items', collection: 'Collection', stats: 'Stats', how: 'How to play', settings: 'Settings' };
 
-export function Panel({ id, save, onClose, onSettings, onDaily, onStartWorld, dailyNote }: Props) {
+export function Panel({ id, save, onClose, onSettings, onDaily, onStartWorld, dailyNote, board }: Props) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const from = document.activeElement as HTMLElement | null;
@@ -32,6 +33,7 @@ export function Panel({ id, save, onClose, onSettings, onDaily, onStartWorld, da
         </header>
         <div className="poster-body">
           {id === 'daily' && <DailyPanel save={save} onGo={onDaily} note={dailyNote} />}
+          {id === 'board' && <Leaderboard save={save} start={board} />}
           {id === 'worlds' && <Worlds save={save} onStart={onStartWorld} />}
           {id === 'dressing' && <Dressing save={save} />}
           {id === 'inventory' && <Inventory save={save} />}

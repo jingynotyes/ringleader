@@ -4,6 +4,7 @@ import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, FAME_CAP, HANDS, HELD, H
 import { FEATS, FEAT_BY_ID, type Feat, type Lifetime } from './feats';
 import type { Look, LookSlot } from '../types';
 import { LOOKS, LOOK_SLOTS, PLAIN } from '../content';
+import { validName } from './names';
 
 const KEY = 'ringleader.save';
 const VERSION = 1;
@@ -35,6 +36,8 @@ export interface Save {
   runs: RunLog[];
   settings: Settings;
   seenTutorial: boolean;
+  /** Signed up for the leaderboard. The key is what lets this career, and no other, change its scores there. */
+  rider: { key: string; name: string } | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -55,7 +58,7 @@ export function freshSave(): Save {
     found: { hands: {}, props: {}, critters: {} },
     feats: {}, daily: {}, runs: [],
     settings: { ...DEFAULT_SETTINGS, shake: !calm, reducedFx: calm, bindings: { ...DEFAULT_SETTINGS.bindings } },
-    seenTutorial: false,
+    seenTutorial: false, rider: null,
   };
 }
 
@@ -91,6 +94,11 @@ const level = (id: HeldId, v: unknown) => Math.floor(num(v, 1, 1, HELD[id].level
 export function parseHeld(v: unknown): Held | null {
   const h = obj(v) as Partial<Held>;
   return has(HELD, h.id) ? { id: h.id!, level: level(h.id!, h.level) } : null;
+}
+
+function parseRider(v: unknown): Save['rider'] {
+  const { key, name } = obj(v);
+  return typeof key === 'string' && /^[0-9a-f]{32}$/.test(key) && validName(name) ? { key, name } : null;
 }
 
 export function parseSave(raw: string | null): Save {
@@ -135,7 +143,7 @@ export function parseSave(raw: string | null): Save {
       daily: typeof r.daily === 'string' ? r.daily : null, cause: typeof r.cause === 'string' ? r.cause : '', at: num(r.at),
     })),
     settings: { music: num(set.music, d.settings.music, 0, 1), sfx: num(set.sfx, d.settings.sfx, 0, 1), shake: bool(set.shake, d.settings.shake), reducedFx: bool(set.reducedFx, d.settings.reducedFx), bindings },
-    seenTutorial: bool(s.seenTutorial, false),
+    seenTutorial: bool(s.seenTutorial, false), rider: parseRider(s.rider),
   };
 }
 
@@ -150,8 +158,9 @@ export function setSave(next: Save | ((s: Save) => Save)): Save {
   return current;
 }
 export const useSave = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, getSave);
-/** Wipes progress but keeps settings: nobody wants to rebind keys as punishment. */
-export const resetSave = () => { saveRun(null); return setSave((s) => ({ ...freshSave(), settings: s.settings })); };
+/** Wipes progress but keeps settings: nobody wants to rebind keys as punishment.
+ *  The leaderboard name stays too, or its scores could never be taken down. */
+export const resetSave = () => { saveRun(null); return setSave((s) => ({ ...freshSave(), settings: s.settings, rider: s.rider })); };
 
 // ---- the run in progress ----
 const RUN_KEY = 'ringleader.run';
@@ -194,7 +203,8 @@ export function importCode(text: string): boolean {
     const raw = decodeURIComponent(escape(atob(t.slice(CODE.length))));
     const o = JSON.parse(raw);
     if (typeof o?.v !== 'number' || !o.life) return false;
-    setSave(parseSave(raw));
+    const next = parseSave(raw);
+    setSave((s) => ({ ...next, rider: next.rider ?? s.rider }));
     saveRun(null);
     return true;
   } catch { return false; }
