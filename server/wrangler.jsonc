@@ -2,6 +2,6 @@
   "name": "ringleader-board",
   "main": "board.ts",
   "compatibility_date": "2026-12-01",
-  "d1_databases": [{ "binding": "DB", "database_name": "ringleader-board", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "ringleader-board", "database_id": "b6ae3552-3415-4ee3-b6bf-1616299e1f17" }],
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }]
 }

@@ -4,7 +4,7 @@ import { randomName } from './names';
 import { getSave, setSave, type Save } from './save';
 
 /** Where the score server lives (server/board.ts). Empty hides the leaderboard. */
-const URL_LIVE = '';
+const URL_LIVE = 'https://ringleader-board.ringleader-game.workers.dev';
 const SERVER: string = import.meta.env.VITE_BOARD ?? URL_LIVE;
 export const hasBoard = !!SERVER;
 
