@@ -1,6 +1,6 @@
 // Headless soak test: the bot plays whole shows while every frame is checked for anything that could crash or jam the game.
-import { CHARACTER_IDS, MUTATOR_IDS, HELD, HELD_IDS, PROPS, PROP_IDS } from '../content';
-import type { CharacterId, EventId, Held, MutatorId, PropId, RunConfig } from '../types';
+import { CHARACTER_IDS, MUTATOR_IDS, HELD, HELD_IDS, PLACE_IDS, PROPS, PROP_IDS } from '../content';
+import type { CharacterId, EventId, Held, MutatorId, PlaceId, PropId, RunConfig } from '../types';
 import { Bot } from './bot';
 import { circlePoly, dist, makeRng } from './math';
 import { Sim, type Host, type Ribbon } from './sim';
@@ -8,9 +8,10 @@ import { Sim, type Host, type Ribbon } from './sim';
 export const STAGES: [number, number][] = [[690, 392], [620, 320], [430, 640], [345, 560]];
 export const EVENT_IDS: EventId[] = ['stampede', 'lightsOut', 'goose', 'cannons', 'balloons', 'banana', 'turntable', 'tomatoes'];
 /** far above anything a healthy show reaches */
-const LIMITS = { beasts: 180, shots: 90, waves: 12, holes: 40, balloons: 60, bananas: 40, darts: 160, ribbon: 420, ghost: 420 };
+const LIMITS = { beasts: 180, shots: 90, waves: 12, holes: 40, balloons: 60, bananas: 40, darts: 160, ducks: 40, ribbon: 420, ghost: 420 };
 
 export interface StressCase {
+  place?: PlaceId;
   char?: CharacterId; mutators?: MutatorId[]; props?: PropId[]; held?: Held; billing?: number; seed?: number; stage?: [number, number];
   /** first act, and how many to clear before stopping */
   act?: number; acts?: number;
@@ -30,6 +31,7 @@ export const quietHost = (over: Partial<Host> = {}): Host => new Proxy(over, { g
 
 export function config(c: StressCase): RunConfig {
   return {
+    ...(c.place && { place: c.place }),
     char: c.char ?? 'barnaby', ribbon: 'classic', billing: c.billing ?? 0, pool: [...PROP_IDS], seed: c.seed ?? 1, daily: null,
     mutators: c.mutators ?? [], startProps: c.props ?? [], held: c.held ?? null, tutorial: c.tutorial ?? false,
     ...((c.riders ?? 1) > 1 && { party: Array.from({ length: c.riders! - 1 }, (_, i) => ({ char: CHARACTER_IDS[(i + 1) % CHARACTER_IDS.length], ribbon: 'mint' as const, pool: [...PROP_IDS], held: c.held ?? null })) }),
@@ -67,6 +69,15 @@ export function inspect(s: Sim, peak?: StressReport['peak']) {
     if (list.length > LIMITS[k]) bad(`${list.length} ${k}`);
     if (peak) peak[k] = Math.max(peak[k], list.length);
   }
+  const job = s.errand;
+  if (job) {
+    for (const o of [...job.ducks, ...job.lamps]) { finite(job.id, o); if (Math.hypot(o.x / s.rx, o.y / s.ry) > 1.02) bad('something to do is off the stage'); }
+    if (job.ducks.length > LIMITS.ducks) bad(`${job.ducks.length} ducks`);
+    if (peak) peak.ducks = Math.max(peak.ducks, job.ducks.length);
+    if (job.ducks.some((d) => d.by >= 0 && s.riders[d.by].p.dead) && s.state === 'act' && s.actT > 0.1) bad('ducks are following someone who is down');
+    if (job.id === 'garden' && s.state === 'act' && job.lamps.length < h.quota) bad('there are too few lamps');
+    if (job.id === 'harbour' && s.state === 'act' && h.orders.length !== 2) bad(`${h.orders.length} orders`);
+  }
   if (s.state === 'act' && s.bossType && !s.boss.length) bad('the boss is missing');
   if (s.boss.some((b) => !s.beasts.includes(b))) bad('a boss is not on stage');
 }
@@ -84,13 +95,13 @@ export function stress(c: StressCase): StressReport {
 function play(c: StressCase): StressReport {
   const dt = c.dt ?? 1 / 120, [rx, ry] = c.stage ?? STAGES[0], limit = c.seconds ?? 75, goal = c.acts ?? 1;
   const seed = c.seed ?? 1, pick = makeRng(seed ^ 0x2545f491), bots = Array.from({ length: c.riders ?? 1 }, () => new Bot());
-  const rep: StressReport = { cleared: 0, hits: 0, drought: 0, seconds: 0, lastAct: c.act ?? 1, peak: { beasts: 0, shots: 0, waves: 0, holes: 0, balloons: 0, bananas: 0, darts: 0, ribbon: 0, ghost: 0 } };
+  const rep: StressReport = { cleared: 0, hits: 0, drought: 0, seconds: 0, lastAct: c.act ?? 1, peak: { beasts: 0, shots: 0, waves: 0, holes: 0, balloons: 0, bananas: 0, darts: 0, ducks: 0, ribbon: 0, ghost: 0 } };
   const s = new Sim(config(c), rx, ry, quietHost({ hurt: () => { rep.hits++; } }));
   s.startAct(rep.lastAct);
   let t = 0, ringAt = 0, rings = 0;
   for (; rep.cleared < goal; t += dt) {
     if (s.state === 'act' && s.actT > limit) {
-      s.hud.actScore = Math.max(s.hud.actScore, s.hud.quota - 1);
+      s.hud.actScore = Math.max(s.hud.actScore, s.hud.quota - (s.errand ? 0 : 1));
       s.closeRing(circlePoly(0, 0, Math.max(rx, ry)), 'ring');
     }
     if (s.actT > limit + 5) throw new Error(`act ${s.hud.act}: never ended`);
@@ -130,6 +141,12 @@ export function coverage(): [name: string, run: StressCase][] {
   EVENT_IDS.forEach((event, i) => out.push([`event ${event}`, { event, act: act(i), seed: 111 + i }]));
   for (const riders of [2, 3, 4]) for (const a of [3, 5, 6, 9]) out.push([`${riders} riders, act ${a}`, { riders, act: a, acts: 2, seed: 121 + a }]);
   out.push(['4 riders with nearly everything', { riders: 4, act: 7, acts: 3, props: all, seed: 131 }]);
+  for (const place of PLACE_IDS) {
+    for (const a of [1, 3, 5, 8]) out.push([`${place}, night ${a}`, { place, act: a, acts: 2, seed: 141 + a }]);
+    STAGES.slice(1).forEach((stage, i) => out.push([`${place}, stage ${stage.join('x')}`, { place, stage, act: 4, seed: 151 + i }]));
+    for (const riders of [2, 4]) out.push([`${place}, ${riders} riders`, { place, riders, act: 2, acts: 3, seed: 161 }]);
+    out.push([`${place} with nearly everything`, { place, props: all, act: 4, acts: 2, seed: 171 }]);
+  }
   out.push(['first show', { act: 1, acts: 3, tutorial: true, seed: 5 }], ['late encore', { act: 24, seed: 6, props: all }]);
   return out;
 }
@@ -137,10 +154,11 @@ export function coverage(): [name: string, run: StressCase][] {
 /** A show put together at random. The same number always gives the same setup. */
 export function randomCase(n: number): StressCase {
   const r = makeRng(n * 7919 + 17), one = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)];
-  return {
+  const show: StressCase = {
     char: one(CHARACTER_IDS), billing: Math.floor(r() * 5), seed: Math.floor(r() * 2 ** 31), stage: one(STAGES), act: 1 + Math.floor(r() * 14), acts: 2,
     mutators: MUTATOR_IDS.filter(() => r() < 0.25), props: Array.from({ length: Math.floor(r() * 14) }, () => one(PROP_IDS)),
     riders: r() < 0.3 ? 2 + Math.floor(r() * 3) : 1,
     held: r() < 0.7 ? { id: one(HELD_IDS), level: 1 } : undefined,
   };
+  return r() < 0.4 ? { ...show, place: one(PLACE_IDS), mutators: [] } : show;
 }

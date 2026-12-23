@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { CritterKind, RunSummary } from '../types';
-import { BILLINGS, CHARACTERS, CRITTERS, HANDS, LOOKS, PROPS, RIBBONS } from '../content';
+import { BILLINGS, CHARACTERS, CRITTERS, HANDS, LOOKS, PLACES, PROPS, RIBBONS } from '../content';
 import { nextGoal, type RunResult } from '../meta/save';
 import { shareText } from '../meta/share';
 import { audio } from '../audio/audio';
@@ -57,14 +57,14 @@ export function EndScreen({ summary: r, result, hidden, company, onReplay, onMen
     ['Biggest ring', fmt(r.biggest), 'Biggest ring'],
     ['Best combo', `×${r.bestCombo}`, 'Best combo'],
     [r.bestHand ? `Best hand, ${HANDS[r.bestHand.hand].name}` : 'Best hand', r.bestHand ? fmt(r.bestHand.total) : 'None', 'Best hand'],
-    ['Act reached', String(r.act), 'Furthest act'],
+    r.place ? ['Night reached', String(r.act), 'Furthest night'] : ['Act reached', String(r.act), 'Furthest act'],
   ];
   return (
     <div className="scrim end-scrim" inert={hidden}>
       <div className="poster end" role="dialog" aria-modal="true" aria-labelledby="end-title" ref={ref} tabIndex={-1}>
         <div className="end-scroll">
           <header>
-            <h2 id="end-title">{r.won ? 'Standing ovation' : 'The show is over'}</h2>
+            <h2 id="end-title">{r.won ? (r.place ? PLACES[r.place].won : 'Standing ovation') : 'The show is over'}</h2>
             <p className="cause">{r.cause}</p>
           </header>
           {unlocks > 0 && <section className="reveals fresh" aria-label="New unlocks">
@@ -78,7 +78,7 @@ export function EndScreen({ summary: r, result, hidden, company, onReplay, onMen
           </section>}
           <div className="end-main">
             <section className="end-score">
-              <p className="end-by">{CHARACTERS[r.char].name}, {r.daily ? 'daily show' : BILLINGS[r.billing].name}{r.party ? `, ${r.party} riders` : ''}{top && <span className="stamp big">{top}</span>}</p>
+              <p className="end-by">{CHARACTERS[r.char].name}, {r.daily ? 'daily show' : r.place ? `${PLACES[r.place].name}, ${BILLINGS[r.billing].name}` : BILLINGS[r.billing].name}{r.party ? `, ${r.party} riders` : ''}{top && <span className="stamp big">{top}</span>}</p>
               <p className={`final${r.score >= 1e6 ? ' long' : ''}`}><CountUp to={r.score} ms={1100} delay={200} /></p>
               <p className="end-tickets"><Ticket n={ticketsEarned} /> earned, {fmt(save.tickets)} in the tin</p>
               {goal && <div className="goal"><p><b>{goal.label}</b><span>{goal.have >= goal.need ? 'Affordable. Visit the dressing room.' : goal.unit === 'tickets' ? `${fmt(goal.have)} of ${fmt(goal.need)} tickets` : `${goal.unit}, ${fmt(goal.have)} so far`}</span></p><Meter have={goal.have} need={goal.need} label={goal.label} /></div>}
@@ -106,7 +106,7 @@ export function EndScreen({ summary: r, result, hidden, company, onReplay, onMen
         <footer>
           {company === 'guest' ? <p className="end-wait">Your host can start another show</p> : <Btn className="slab" onClick={onReplay}>Again <kbd>R</kbd></Btn>}
           <Btn ref={shareBtn} className="slab share-btn" onClick={() => void share()}>Share</Btn>
-          <Btn className="line ink" onClick={onMenu}>{company ? 'Back to the world' : 'Menu'}</Btn>
+          <Btn className="line ink" onClick={onMenu}>{company ? 'Back to the party' : 'Menu'}</Btn>
         </footer>
       </div>
     </div>

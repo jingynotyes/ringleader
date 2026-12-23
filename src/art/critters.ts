@@ -1,6 +1,6 @@
 import type { Critter, CritterKind } from '../types';
 import { PAL, POUNCE } from '../content';
-import { type C, type Mood, E, INK, PI, TAU, abs, atan2, ball, clamp, cos, dk, ease, eye, flipScale, floor, form, hypot, limb, ln, lt, max, min, setTint, sh, shadow, sin, soft, star } from './util';
+import { type C, type Mood, E, INK, PI, TAU, abs, atan2, ball, clamp, col, cos, dk, ease, eye, flipScale, floor, form, hypot, limb, ln, lt, max, min, setTint, sh, shadow, sin, soft, star } from './util';
 import { drawBertha, drawCritic, drawTwin } from './bosses';
 
 /** Everything a body painter needs to know about this frame. Local space: ground y=0, up negative, r=26, facing +x. */
@@ -11,7 +11,7 @@ export interface Pose {
   tell: number; charge: boolean;
 }
 
-export const GAIT: Partial<Record<CritterKind, number>> = { honk: 8, seal: 6, rabbit: 6.2, mime: 3.2, bear: 7, wild: 7, snip: 12, bomb: 11, goose: 9, partyLion: 7.5, bertha: 4, twinA: 6, twinB: 6, critic: 3 };
+export const GAIT: Partial<Record<CritterKind, number>> = { honk: 8, seal: 6, rabbit: 6.2, mime: 3.2, bear: 7, wild: 7, snip: 12, bomb: 11, goose: 9, partyLion: 7.5, wisp: 3.4, bertha: 4, twinA: 6, twinB: 6, critic: 3 };
 
 function honk(p: Pose) {
   const { c, ph } = p, w = sin(ph), up = p.tell * 5;
@@ -48,6 +48,23 @@ function seal(p: Pose) {
   c.translate(39, -44 - abs(sin(ph * .5)) * 3); c.rotate(ph / 3); E(c, 0, 0, 9.5, 9.5, PAL.cream, 0);
   c.fillStyle = PAL.tomato; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 9.5, i * TAU / 3, i * TAU / 3 + 1.05); c.fill(); }
   c.beginPath(); c.arc(0, 0, 9.5, 0, TAU); c.lineWidth = 3.5; c.strokeStyle = INK; c.stroke();
+}
+
+/** A small ghost made of cold flame, with nothing touching the ground. */
+function wisp(p: Pose) {
+  const { c, time: T, seed } = p, G = '#9fe8ff', f = T * 6 + seed * 9, up = sin(p.ph) * 4;
+  c.translate(0, -12 + up);
+  const a = c.globalAlpha; c.globalAlpha = a * .22; E(c, 0, -28, 32 + sin(f) * 2, 34, G, 0); c.globalAlpha = a;
+  const tip = sin(f) * 5, tail = sin(f * .8) * 4;
+  c.beginPath(); c.moveTo(-20, -24);
+  c.bezierCurveTo(-22, -46, -9, -50, -5 + tip * .4, -70 + sin(f * 1.3) * 3); c.bezierCurveTo(0, -60, 6, -62, 9 + tip, -57); c.bezierCurveTo(12, -48, 22, -42, 20, -24);
+  c.quadraticCurveTo(19, -10, 14 + tail, -2); c.quadraticCurveTo(9, -10, 5, -9); c.quadraticCurveTo(2 + tail, 4, -4 + tail, 2); c.quadraticCurveTo(-5, -9, -9, -9); c.quadraticCurveTo(-14, -8, -17 + tail, -4); c.quadraticCurveTo(-20, -12, -20, -24); c.closePath();
+  c.fillStyle = col(G); c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.lineJoin = 'round'; c.stroke();
+  E(c, 1, -25, 13, 13, '#e6fbff', 0);
+  // cheeks puffed, ready to blow
+  E(c, -9, -19, 4, 3, PAL.pink, 0); E(c, 13, -19, 4, 3, PAL.pink, 0);
+  eye(c, -5, -30, 5.6, p.lx, p.ly, p.mood, p.blink, .3, G); eye(c, 9, -30, 5.6, p.lx, p.ly, p.mood, p.blink, -.3, G);
+  E(c, 3, -17, 3.2, 3.8 + sin(f * .7), INK, 0);
 }
 
 const hopH = (ph: number) => abs(sin(ph));
@@ -229,7 +246,7 @@ function sparkles(c: C, t: number, seed: number) {
   for (let i = 0; i < 4; i++) { const u = (t * .9 + i * .25 + seed) % 1, n = floor(t * .9 + i * .25 + seed), a = (n * 2.4 + i * 1.7), s = sin(u * PI); star(c, cos(a) * 34, -30 + sin(a) * 30, 9 * s, '#fffbe6', 2.4 * s, 4, .3, -PI / 2); }
 }
 
-const PAINT: Record<string, (p: Pose) => void> = { honk, seal, rabbit, mime, bear, wild, snip, bomb, goose, partyLion, bertha: drawBertha, twinA: p => drawTwin(p, true), twinB: p => drawTwin(p, false), critic: drawCritic };
+const PAINT: Record<string, (p: Pose) => void> = { honk, seal, rabbit, mime, bear, wild, snip, bomb, goose, partyLion, wisp, bertha: drawBertha, twinA: p => drawTwin(p, true), twinB: p => drawTwin(p, false), critic: drawCritic };
 const BASE_R: Partial<Record<CritterKind, number>> = { bertha: 70, twinA: 44, twinB: 44, critic: 70 };
 const HEAD: Partial<Record<CritterKind, number>> = { bertha: 168, critic: 212, twinA: 122, twinB: 122, seal: 60, bear: 72, snip: 62, bomb: 62, rabbit: 72, partyLion: 92 };
 const HEADX: Partial<Record<CritterKind, number>> = { bertha: 44, seal: 20, bear: 14, partyLion: 12 };

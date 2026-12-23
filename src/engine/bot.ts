@@ -1,3 +1,4 @@
+import { NEST, type Errand } from './errand';
 import type { Sim } from './sim';
 import { clamp, dist, TAU, wrap } from './math';
 
@@ -12,7 +13,9 @@ export class Bot {
     const p = s.p;
     this.hold -= dt;
     const catchable = s.beasts.filter((b) => b.state !== 'enter');
-    if (s.boss.length && s.boss[0].state !== 'enter') {
+    let fetch = false;
+    if (s.errand) fetch = this.work(s, s.errand);
+    else if (s.boss.length && s.boss[0].state !== 'enter') {
       const n = s.boss.length;
       this.tx = s.boss.reduce((a, b) => a + b.x, 0) / n; this.ty = s.boss.reduce((a, b) => a + b.y, 0) / n;
     } else if (this.hold <= 0 && catchable.length) {
@@ -31,7 +34,7 @@ export class Bot {
     const R = boss ? Math.min(150, (s.ribbonMax * 0.85) / TAU) : this.style === 'small' ? 78 : 118; // a short ribbon needs a tighter circle
     const dx = p.x - this.tx, dy = p.y - this.ty, d = Math.hypot(dx, dy) || 1;
     const out = Math.atan2(dy, dx);
-    let want = d > R * 1.9 ? out + Math.PI - this.dir * 0.55 : out + this.dir * (Math.PI / 2 + clamp((d - R) / 70, -1, 1) * 0.9);
+    let want = fetch ? out + Math.PI : d > R * 1.9 ? out + Math.PI - this.dir * 0.55 : out + this.dir * (Math.PI / 2 + clamp((d - R) / 70, -1, 1) * 0.9);
     // dodge whatever is right ahead
     let danger = 0;
     for (const b of s.beasts) {
@@ -46,6 +49,39 @@ export class Bot {
       && dist(b.x, b.y, p.x, p.y) < 150 && Math.abs(wrap(Math.atan2(b.y - p.y, b.x - p.x) - p.angle)) < 0.3)) danger = 9; // aim for them
     if (danger > 0.72 * (2 - this.skill)) s.dash();
     s.want = want;
+  }
+  /** Picks a target in worlds with a job. True = ride straight at it instead of round it. */
+  private work(s: Sim, job: Errand): boolean {
+    const p = s.p, seat = s.me.seat, near = <T extends { x: number; y: number }>(list: T[]) => list.reduce<T | null>((a, b) => (a && dist(a.x, a.y, p.x, p.y) <= dist(b.x, b.y, p.x, p.y) ? a : b), null);
+    const aim = (q: { x: number; y: number } | null, straight: boolean) => {
+      if (!q) return false;
+      if (dist(q.x, q.y, this.tx, this.ty) > 60) this.dir = wrap(Math.atan2(q.y - p.y, q.x - p.x) - p.angle) > 0 ? 1 : -1;
+      this.tx = q.x; this.ty = q.y;
+      return straight;
+    };
+    if (job.id === 'lake') {
+      const mine = job.ducks.filter((d) => d.by === seat).length, enough = Math.min(4, s.hud.quota - s.hud.actScore);
+      return mine >= enough ? aim(NEST, false) : aim(near(job.ducks.filter((d) => d.by < 0)), true);
+    }
+    if (job.id === 'garden') {
+      if (this.hold > 0) return false;
+      this.hold = 0.7;
+      const thief = near(s.beasts.filter((b) => b.kind === 'wisp' && b.state !== 'enter')), dark = near(job.lamps.filter((l) => !l.lit));
+      return aim(thief && (!dark || dist(thief.x, thief.y, p.x, p.y) < dist(dark.x, dark.y, p.x, p.y)) ? thief : dark, false);
+    }
+    if (this.hold > 0) return false;
+    this.hold = 1.4;
+    let best: { x: number; y: number } | null = null, top = -1e9;
+    const list = s.beasts.filter((b) => b.state !== 'enter');
+    for (const b of list) {
+      const round = list.filter((o) => dist(o.x, o.y, b.x, b.y) < 105);
+      for (const o of s.hud.orders) {
+        const spare = round.map((q) => q.kind as string), missing = o.filter((k) => { const i = spare.indexOf(k); if (i >= 0) spare.splice(i, 1); return i < 0; }).length;
+        const v = o.length - missing * 2.5 - dist(b.x, b.y, p.x, p.y) / 260;
+        if (v > top) { top = v; best = b; }
+      }
+    }
+    return aim(best, false);
   }
   /** How much a neighbour adds to a cluster. */
   private worth(same: boolean, seen: boolean) {

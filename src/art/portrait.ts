@@ -6,7 +6,7 @@ import { type C, E, INK, PI, TAU, P, cos, leg, mix, sin, star } from './util';
 
 /** Measured extents at native radius: [x0, y0, x1, y1] over the whole idle loop. */
 const BOX: Record<CritterKind | CharacterId, [number, number, number, number]> = {
-  honk:[-40,-78,43,24], seal:[-52,-53,54,24], rabbit:[-30,-99,34,24], mime:[-26,-64,45,24], bear:[-41,-57,41,24], wild:[-47,-81,47,24], snip:[-47,-54,49,24], bomb:[-29,-69,45,24], goose:[-47,-72,46,25], partyLion:[-57,-91,45,22], bertha:[-128,-169,118,62], twinA:[-68,-114,68,39], twinB:[-68,-113,68,39], critic:[-103,-189,116,62], barnaby:[-40,-115,40,12], twyla:[-40,-117,68,12], fuse:[-58,-121,40,12], marcel:[-40,-116,40,12], pigeons:[-47,-121,47,12],
+  honk:[-40,-78,43,24], seal:[-52,-53,54,24], rabbit:[-30,-99,34,24], mime:[-26,-64,45,24], bear:[-41,-57,41,24], wild:[-47,-81,47,24], snip:[-47,-54,49,24], bomb:[-29,-69,45,24], goose:[-47,-72,46,25], partyLion:[-57,-91,45,22], wisp:[-34,-86,34,20], bertha:[-128,-169,118,62], twinA:[-68,-114,68,39], twinB:[-68,-113,68,39], critic:[-103,-189,116,62], barnaby:[-40,-115,40,12], twyla:[-40,-117,68,12], fuse:[-58,-121,40,12], marcel:[-40,-116,40,12], pigeons:[-47,-121,47,12],
 };
 
 const crit = new Map<string, Critter>(), play = new Map<string, Player>();

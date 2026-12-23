@@ -1,10 +1,11 @@
 import {
-  drawArena, drawBalloon, drawBanana, drawBlackTent, drawCannonball, drawCritter, drawInk, drawPlayer, drawRibbon, drawSplat, drawTicket, drawTomato, resetArt,
+  drawArena, drawBalloon, drawBanana, drawBlackTent, drawCannonball, drawCritter, drawDuck, drawInk, drawLamp, drawLate, drawNest, drawPlace, drawPlayer, drawRibbon, drawSplat, drawTicket, drawTomato, drawWeather, resetArt,
 } from '../art';
 import { audio } from '../audio/audio';
 import { CRITTERS, PAL, RIBBONS } from '../content';
 import type { EngineApi, EngineEvent, HudState, Phase, PropId, RunConfig, RunSave, Settings, Sfx } from '../types';
 import { Bot } from './bot';
+import { NEST } from './errand';
 import { Fx } from './fx';
 import { Input } from './input';
 import { clamp, dist, lerp, TAU } from './math';
@@ -262,6 +263,7 @@ export class Engine implements EngineApi {
       },
       splat: (x, y, type) => {
         if (type === 'cannon') { this.fx.shock(x, y, 85, PAL.cream, 0.35, 18); this.fx.puffs(x, y, 12, PAL.cream, 240); shake(0.28); }
+        else if (type === 'tomato' && this.sim.cfg.place) this.fx.puffs(x, y, 12, this.sim.cfg.place === 'harbour' ? PAL.sky : PAL.cream, 260);
         else { this.fx.splat(x, y, type); this.fx.puffs(x, y, 6, type === 'ink' ? PAL.ink : PAL.tomato, 200); }
       },
       pop: (x, y, n) => {
@@ -427,7 +429,7 @@ export class Engine implements EngineApi {
     this.fx.update(this.stop > 0 ? real * 0.3 : dt);
 
     if (this.phase === 'playing') {
-      const h = s.hud;
+      const h = s.hud, place = s.cfg.place;
       audio.setIntensity(clamp(h.combo / 9 + (h.overtime ? 0.5 : 0) + (h.timeLeft < 10 ? 0.25 : 0) + (h.act - 1) * 0.04, 0, 1));
       if (this.mirror) return; // the host says when an act is over
       if (s.state === 'dead') {
@@ -435,8 +437,8 @@ export class Engine implements EngineApi {
         this.hookFrom = s.p.x > 0 ? 1 : -1; this.hooked = false;
       } else if (s.state === 'clearing' && s.stateT > 1.25) {
         s.state = 'wait';
-        if (s.hud.act === 9) {
-          s.won = true; s.sum.won = true; s.hud.tickets += 50; this.victory = true;
+        if (s.hud.act === s.finale) {
+          s.won = true; s.sum.won = true; s.hud.tickets += place ? 25 : 50; this.victory = true;
           for (let i = 0; i < 6; i++) this.fx.confetti((i / 5 - 0.5) * s.rx * 1.6, -s.ry * 0.5, 50, 700);
           audio.play('victory');
           this.setPhase('draft'); this.emit({ type: 'victory' }); this.wire?.send({ t: 'victory' });
@@ -467,7 +469,9 @@ export class Engine implements EngineApi {
     ctx.setTransform(k, 0, 0, k, (this.W / 2 + sx) * this.dpr - this.camX * k, (this.H / 2 + this.oy + sy) * this.dpr - this.camY * k);
     const vw = this.W / this.sc, vh = this.H / this.sc;
 
-    drawArena(ctx, { rx: s.rx, ry: s.ry, time: t, excite: s.excite, spin: s.spin, viewW: vw + 220, viewH: vh + 260 });
+    const view = { rx: s.rx, ry: s.ry, time: t, excite: s.excite, spin: s.spin, viewW: vw + 220, viewH: vh + 260 }, place = s.cfg.place;
+    if (place) drawPlace(ctx, place, view); else drawArena(ctx, view);
+    if (place === 'lake') drawNest(ctx, NEST.x, NEST.y, t, !!s.errand?.ducks.some((d) => d.by === s.seat));
 
     for (const e of fx.splats) {
       const a = clamp((6 - e.t) / 1.5, 0, 1) * 0.9, z = Math.min(1, 0.5 + e.t * 6);
@@ -500,16 +504,21 @@ export class Engine implements EngineApi {
     vis.length = 0; for (let i = 0; i < list.length; i++) vis.push(i);
     vis.sort((a, b) => list[a].y - list[b].y);
     const queue = s.riders.filter((r) => !r.gone).sort((a, b) => a.p.y - b.p.y);
-    let next = 0;
-    const rider = ({ p, lv, seat }: Rider) => { if (p.dead) { if (seat !== s.seat || this.phase === 'playing') this.fallen(ctx, p, t); } else { drawPlayer(ctx, p, t); if (lv.understudy) { ctx.globalAlpha = 0.6; drawPlayer(ctx, { ...p, x: -p.x, y: -p.y, vx: -p.vx, vy: -p.vy, angle: p.angle + Math.PI, invuln: 0, hats: 1, lean: -p.lean }, t); ctx.globalAlpha = 1; } } };
+    // whatever the job in this world is made of
+    const props = [...(s.errand?.ducks ?? []).map((d) => ({ y: d.y, draw: () => drawDuck(ctx, d, t) })), ...(s.errand?.lamps ?? []).map((l) => ({ y: l.y, draw: () => drawLamp(ctx, l, t) }))].sort((a, b) => a.y - b.y);
+    let next = 0, laid = 0;
+    const lay = (y: number) => { while (laid < props.length && props[laid].y < y) props[laid++].draw(); };
+    const rider = ({ p, lv, seat }: Rider) => { lay(p.y); if (p.dead) { if (seat !== s.seat || this.phase === 'playing') this.fallen(ctx, p, t); } else { drawPlayer(ctx, p, t); if (lv.understudy) { ctx.globalAlpha = 0.6; drawPlayer(ctx, { ...p, x: -p.x, y: -p.y, vx: -p.vx, vy: -p.vy, angle: p.angle + Math.PI, invuln: 0, hats: 1, lean: -p.lean }, t); ctx.globalAlpha = 1; } } };
     for (const i of vis) {
       const b = list[i];
       while (next < queue.length && b.y > queue[next].p.y) rider(queue[next++]);
+      lay(b.y);
       drawCritter(ctx, b, t);
       if (b.rattled) drawTicket(ctx, b.x + b.r * 0.8, b.y - b.r * 1.9 + Math.sin(t * 5 + b.seed * 6) * 3, 0.2, 0.8);
       if (b.marked) { ctx.strokeStyle = PAL.pink; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(b.x, b.y - b.r, b.r * 1.3, t * 5, t * 5 + 4.4); ctx.stroke(); }
     }
     while (next < queue.length) rider(queue[next++]);
+    lay(Infinity);
     fx.flying(ctx, t);
 
     for (const b of s.balloons) if (b.t >= 0) drawBalloon(ctx, b.x, b.y, t + b.c, BALLOON[b.c % 5]);
@@ -517,10 +526,12 @@ export class Engine implements EngineApi {
     for (const o of s.shots) {
       const u = o.t / o.dur, x = lerp(o.fx, o.x, u), y = lerp(o.fy, o.y, u), hgt = Math.sin(u * Math.PI) * 190 + (1 - u) * 60;
       if (o.type === 'cannon') drawCannonball(ctx, x, y, hgt, 1.1);
+      else if (o.type === 'tomato' && place) drawLate(ctx, place, x, y - hgt, t * 9 + o.x, 1.15);
       else if (o.type === 'tomato') drawTomato(ctx, x, y - hgt, t * 9 + o.x, 1.15);
       else drawInk(ctx, x, y - hgt, Math.atan2(o.y - o.fy, o.x - o.fx), 1.1);
     }
     fx.over(ctx);
+    if (place) drawWeather(ctx, place, view);
 
     if (s.dark > 0.02 && s.riding.length) this.darkness(ctx, vw, vh, t);
     if (p.dead && s.state === 'dead') this.hook(ctx, vw, t);
@@ -582,7 +593,9 @@ export class Engine implements EngineApi {
     const s = this.sim, hole = (x: number, y: number, r: number) => { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, TAU, true); };
     const spots: [number, number, number][] = s.riders.filter((r) => !r.gone).map(({ p }) => [p.x, p.y - 20, 205]);
     for (let i = 0; i < 2; i++) spots.push([Math.sin(t * 0.55 + i * 3.1) * s.rx * 0.68, Math.cos(t * 0.42 + i * 2.2) * s.ry * 0.62, 125]);
-    for (const [grow, a] of [[1.18, 0.5], [1, 0.86]] as const) {
+    const garden = s.cfg.place === 'garden';
+    if (garden) for (const l of s.errand!.lamps) if (l.lit) spots.push([l.x, l.y - 20, 165 * Math.min(1, 0.4 + l.t * 3) * (1 - l.out * 0.3)]);
+    for (const [grow, a] of garden ? [[1.18, 0.4], [1, 0.62]] as const : [[1.18, 0.5], [1, 0.86]] as const) {
       ctx.globalAlpha = a * s.dark; ctx.fillStyle = PAL.ink;
       // overlapping holes are drawn as separate evenodd-safe passes via clip
       ctx.save();
@@ -596,6 +609,8 @@ export class Engine implements EngineApi {
       ctx.fillStyle = CRITTERS[b.kind].color === PAL.night ? PAL.tomato : CRITTERS[b.kind].color;
       ctx.beginPath(); ctx.arc(b.x - 7, b.y - b.r, 5, 0, TAU); ctx.arc(b.x + 7, b.y - b.r, 5, 0, TAU); ctx.fill();
     }
+    // and unlit lamps show where they are
+    if (garden) for (const l of s.errand!.lamps) if (!l.lit && !spots.some(([x, y, r]) => dist(l.x, l.y, x, y) < r)) { ctx.globalAlpha = s.dark * (0.45 + 0.2 * Math.sin(t * 3 + l.x)); ctx.strokeStyle = PAL.butter; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(l.x, l.y + 2, 44, 28, 0, 0, TAU); ctx.stroke(); drawLamp(ctx, l, t); }
     ctx.globalAlpha = 1;
   }
 

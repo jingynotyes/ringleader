@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import type { CharacterId, CritterKind, HandId, Held, HeldId, PropId, RibbonId, RunSave, RunSummary, Settings } from '../types';
-import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, FAME_CAP, HANDS, HELD, HELD_IDS, PARADE_CAP, MUTATORS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS, SPECIES } from '../content';
+import type { CharacterId, CritterKind, HandId, Held, HeldId, PlaceId, PropId, RibbonId, RunSave, RunSummary, Settings } from '../types';
+import { BILLINGS, CHARACTERS, CHARACTER_IDS, CRITTERS, FAME_CAP, HANDS, HELD, HELD_IDS, PARADE_CAP, PLACES, MUTATORS, PROPS, PROP_IDS, RIBBONS, RIBBON_IDS, SPECIES } from '../content';
 import { FEATS, FEAT_BY_ID, type Feat, type Lifetime } from './feats';
 import type { Look, LookSlot } from '../types';
 import { LOOKS, LOOK_SLOTS, PLAIN } from '../content';
@@ -9,7 +9,9 @@ const KEY = 'ringleader.save';
 const VERSION = 1;
 
 export interface DailyRecord { score: number; act: number; won: boolean; tries: number }
-export interface RunLog { score: number; act: number; won: boolean; char: CharacterId; billing: number; daily: string | null; cause: string; at: number }
+/** What you have managed in a world other than the Big Top. */
+export interface PlaceRecord { score: number; night: number; won: boolean; tries: number }
+export interface RunLog { place?: PlaceId; score: number; act: number; won: boolean; char: CharacterId; billing: number; daily: string | null; cause: string; at: number }
 export interface Save {
   v: number;
   tickets: number;
@@ -32,6 +34,9 @@ export interface Save {
   /** feat id → when it was earned */
   feats: Record<string, number>;
   daily: Record<string, DailyRecord>;
+  places: Partial<Record<PlaceId, PlaceRecord>>;
+  /** where shows with friends are put on. Null = the Big Top */
+  crewPlace: PlaceId | null;
   runs: RunLog[];
   settings: Settings;
   seenTutorial: boolean;
@@ -53,7 +58,7 @@ export function freshSave(): Save {
     life: { runs: 0, wins: 0, time: 0, loops: 0, perfects: 0, score: 0, tickets: 0, hatsLost: 0, closeCalls: 0, hands: {}, caught: {}, bosses: {}, chars: {}, dailies: 0, knocks: 0 },
     best: { score: BILLINGS.map(() => 0), act: 0, combo: 0, biggest: 0, hand: null },
     found: { hands: {}, props: {}, critters: {} },
-    feats: {}, daily: {}, runs: [],
+    feats: {}, daily: {}, places: {}, crewPlace: null, runs: [],
     settings: { ...DEFAULT_SETTINGS, shake: !calm, reducedFx: calm, bindings: { ...DEFAULT_SETTINGS.bindings } },
     seenTutorial: false,
   };
@@ -130,7 +135,13 @@ export function parseSave(raw: string | null): Save {
       const r = obj(v);
       return [k, { score: num(r.score), act: num(r.act, 1), won: bool(r.won, false), tries: num(r.tries, 1) }];
     })),
+    places: Object.fromEntries(Object.entries(obj(s.places)).filter(([k]) => has(PLACES, k)).map(([k, v]) => {
+      const r = obj(v);
+      return [k, { score: num(r.score), night: num(r.night, 1), won: bool(r.won, false), tries: num(r.tries, 1) }];
+    })),
+    crewPlace: has(PLACES, s.crewPlace) ? (s.crewPlace as PlaceId) : null,
     runs: arr(s.runs).map(obj).filter((r) => has(CHARACTERS, r.char)).slice(0, 10).map((r) => ({
+      ...(has(PLACES, r.place) && { place: r.place as PlaceId }),
       score: num(r.score), act: num(r.act, 1), won: bool(r.won, false), char: r.char as CharacterId, billing: Math.floor(num(r.billing, 0, 0, BILLINGS.length - 1)),
       daily: typeof r.daily === 'string' ? r.daily : null, cause: typeof r.cause === 'string' ? r.cause : '', at: num(r.at),
     })),
@@ -162,7 +173,7 @@ export function saveRun(run: RunSave | null) {
 export function parseRun(raw: string | null): RunSave | null {
   try {
     const r = JSON.parse(raw ?? 'null') as RunSave | null;
-    if (!r || r.v !== 1 || !has(CHARACTERS, r.cfg?.char) || !has(RIBBONS, r.cfg?.ribbon) || !Array.isArray(r.cfg.pool) || !Array.isArray(r.cfg.mutators)) return null;
+    if (!r || r.v !== 1 || !has(CHARACTERS, r.cfg?.char) || !has(RIBBONS, r.cfg?.ribbon) || !Array.isArray(r.cfg.pool) || !Array.isArray(r.cfg.mutators) || (r.cfg.place != null && !has(PLACES, r.cfg.place))) return null;
     if (!Array.isArray(r.props) || !r.props.every((p) => has(PROPS, p)) || !r.sum || ![r.act, r.score, r.hats, r.maxHats, r.tickets, r.rerolls, r.time].every(Number.isFinite) || r.act < 1 || r.hats < 1) return null;
     const fame = (r.fame ?? {}) as Record<string, unknown>;
     const props = (v: unknown) => arr(v).filter((p) => has(PROPS, p)) as PropId[];
@@ -230,7 +241,7 @@ const add = <K extends string>(a: Partial<Record<K, number>>, b: Partial<Record<
 /** Pure: returns the updated save alongside what changed. Caller stores it. */
 export function applyRun(prev: Save, r: RunSummary): RunResult {
   const s: Save = { ...prev, best: { ...prev.best, score: [...prev.best.score] } };
-  const log = (): RunLog[] => [{ score: r.score, act: r.act, won: r.won, char: r.char, billing: r.billing, daily: r.daily, cause: r.cause, at: Date.now() }, ...prev.runs].slice(0, 10);
+  const log = (): RunLog[] => [{ ...(r.place && { place: r.place }), score: r.score, act: r.act, won: r.won, char: r.char, billing: r.billing, daily: r.daily, cause: r.cause, at: Date.now() }, ...prev.runs].slice(0, 10);
   if (r.party) {
     // A crew's score is not one rider's record or feat. Everyone keeps the tickets.
     s.tickets += r.tickets;
@@ -240,14 +251,19 @@ export function applyRun(prev: Save, r: RunSummary): RunResult {
   const l = prev.life;
   const newDay = !!r.daily && !prev.daily[r.daily];
   s.life = {
-    ...l, runs: l.runs + 1, wins: l.wins + (r.won ? 1 : 0), time: l.time + r.time, loops: l.loops + r.loops, perfects: l.perfects + r.perfects,
+    ...l, runs: l.runs + 1, wins: l.wins + (r.won && !r.place ? 1 : 0), time: l.time + r.time, loops: l.loops + r.loops, perfects: l.perfects + r.perfects,
     score: l.score + r.score, tickets: l.tickets + r.tickets, hatsLost: l.hatsLost + r.hatsLost, closeCalls: l.closeCalls + r.closeCalls,
     hands: add(l.hands, r.hands), caught: add(l.caught, r.caught), chars: add(l.chars, { [r.char]: 1 }), dailies: l.dailies + (newDay ? 1 : 0),
     bosses: r.bossesBeaten.reduce((o, b) => add(o, { [b]: 1 }), l.bosses),
   };
 
   const newRecords: string[] = [];
-  if (r.daily) {
+  if (r.place) {
+    const was = prev.places[r.place];
+    if (was && r.score > was.score) newRecords.push('High score');
+    if (was && r.act > was.night) newRecords.push('Furthest night');
+    s.places = { ...prev.places, [r.place]: { score: Math.max(r.score, was?.score ?? 0), night: Math.max(r.act, was?.night ?? 0), won: r.won || !!was?.won, tries: (was?.tries ?? 0) + 1 } };
+  } else if (r.daily) {
     const d = prev.daily[r.daily];
     if (d && r.score > d.score) newRecords.push('Daily best');
     const top = !d || r.score > d.score;
@@ -262,7 +278,7 @@ export function applyRun(prev: Save, r: RunSummary): RunResult {
     if (s.best[k] > 0) newRecords.push(label);
     s.best[k] = v;
   };
-  beat('act', r.act, 'Furthest act');
+  if (!r.place) beat('act', r.act, 'Furthest act');
   beat('combo', r.bestCombo, 'Best combo');
   beat('biggest', r.biggest, 'Biggest ring');
   if (r.bestHand && r.bestHand.total > (s.best.hand?.total ?? 0)) {
@@ -280,7 +296,7 @@ export function applyRun(prev: Save, r: RunSummary): RunResult {
 
   const newFeats = FEATS.filter((f) => !prev.feats[f.id] && f.test(r, s.life));
   const newUnlocks = grantFeats(s, newFeats);
-  if (r.won && !r.daily && r.billing >= s.maxBilling && s.maxBilling < BILLINGS.length - 1) {
+  if (r.won && !r.daily && !r.place && r.billing >= s.maxBilling && s.maxBilling < BILLINGS.length - 1) {
     s.maxBilling = Math.min(r.billing + 1, BILLINGS.length - 1); // the career may have been erased mid-run
     newUnlocks.billing = s.maxBilling;
   }

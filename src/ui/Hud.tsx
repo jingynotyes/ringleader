@@ -1,8 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import type { EngineApi, HandResult, PropId } from '../types';
-import { FINAL_ACT, HANDS, HELD, PROPS, heldDesc } from '../content';
+import type { EngineApi, HandResult, PropId, Species } from '../types';
+import { CRITTERS, FINAL_ACT, HANDS, HELD, PLACES, PROPS, heldDesc } from '../content';
 import { getSave } from '../meta/save';
-import { Btn, Hat, HeldIcon, PropIcon, calm, fmt } from './bits';
+import { Btn, Hat, HeldIcon, Portrait, PropIcon, calm, fmt } from './bits';
 
 interface Note { key: number; kind: 'event' | 'late' | 'clear'; name: string; blurb: string }
 interface Intro { key: number; act: number; name: string; boss: string | null; line: string | null }
@@ -26,6 +26,9 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
   const [tip, setTip] = useState<PropId | 'held' | null>(null);
   const [carry, setCarry] = useState({ item: engine.hud.held, spent: engine.hud.heldSpent });
 
+  const [orders, setOrders] = useState<Species[][]>(engine.hud.orders);
+  const place = engine.hud.place, word = place ? 'Night' : 'Act';
+
   useEffect(() => {
     let key = 0;
     const timers = new Map<string, number>();
@@ -36,8 +39,8 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
         case 'hand': setHand({ key: ++key, r: e.result }); after('hand', 1150 + Math.min(500, HANDS[e.result.hand].mult * 25), () => setHand(null)); break;
         case 'actStart':
           setIntro({ key: ++key, act: e.act, name: e.name, boss: e.boss, line: e.bossLine }); setNote(null); setHand(null); setCoach(null);
-          after('intro', e.boss ? 2300 : 1650, () => setIntro(null)); break;
-        case 'actClear': announce({ kind: 'clear', name: `Act ${e.act} cleared`, blurb: e.overtime ? 'Late, but the crowd stayed.' : 'Take your applause and keep riding.' }, 1800); break;
+          after('intro', e.bossLine ? 2300 : 1650, () => setIntro(null)); break;
+        case 'actClear': announce({ kind: 'clear', name: `${engine.hud.place ? 'Night' : 'Act'} ${e.act} cleared`, blurb: engine.hud.place ? PLACES[engine.hud.place].cleared : e.overtime ? 'Late, but the crowd stayed.' : 'Take your applause and keep riding.' }, 1800); break;
         case 'event': announce({ kind: 'event', name: e.name, blurb: e.blurb }, 2400); break;
         case 'overtime': announce({ kind: 'late', name: 'Overtime!', blurb: 'Fill the bar before they get you.' }, 2400); break;
         case 'hatLost': setHurt((n) => n + 1); break;
@@ -61,7 +64,7 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
       const dt = Math.min(0.1, (now - prev) / 1000); prev = now;
       shown = Math.abs(h.score - shown) < 1 || h.score < shown ? h.score : shown + (h.score - shown) * Math.min(1, dt * 9);
       text('score', fmt(shown));
-      text('act', h.boss ? h.boss : `Act ${h.act}, ${h.actName}`);
+      text('act', h.boss ? h.boss : `${h.place ? 'Night' : 'Act'} ${h.act}, ${h.actName}`);
       text('sum', `${fmt(Math.min(h.actScore, h.quota || h.actScore))} / ${fmt(h.quota)}`);
       flag('bar', 'boss', !!h.boss);
       // A boss bar drains, a quota bar fills.
@@ -90,6 +93,7 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
       put('held', `${h.held?.id}${h.held?.level}${h.heldSpent}`, () => setCarry({ item: h.held, spent: h.heldSpent }));
       put('props', h.props.join(), () => setProps([...h.props]));
       put('tally', h.tally, setTally);
+      put('orders', h.orders.join('|'), () => setOrders(h.orders));
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -109,6 +113,9 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
           <div className="hud-bar"><i ref={slot('fill')} /></div>
         </div>
       </div>
+      {orders.length > 0 && <ul className="hud-orders" aria-label="Orders">
+        {orders.map((o, i) => <li key={`${i}${o.join()}`} aria-label={o.map((k) => CRITTERS[k].name).join(', ')}>{o.map((k, j) => <Portrait key={j} kind={k} size={40} />)}</li>)}
+      </ul>}
       <Btn className="hud-pause" aria-label="Pause" tabIndex={-1} onClick={() => engine.pause()}><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 2h4v16H4zM12 2h4v16h-4z" fill="currentColor" /></svg></Btn>
       <div className="hud-combo" ref={slot('combo')}><b ref={slot('comboN')}>×2</b><span>combo</span><div className="hud-drain"><i ref={slot('comboBar')} /></div></div>
 
@@ -132,8 +139,8 @@ export function Hud({ engine, quiet, held }: { engine: EngineApi; quiet: boolean
         {tip && tip !== 'held' && owned.includes(tip) && <div className="tip"><b>{PROPS[tip].name}</b>{PROPS[tip].desc}</div>}
       </div>
 
-      {intro && <div key={intro.key} className={`intro${intro.boss ? ' boss' : ''}`}>
-        <p>{intro.boss ? (intro.act === FINAL_ACT ? 'Final act' : 'Tonight’s headliner') : intro.act > FINAL_ACT ? 'Encore' : `Act ${intro.act}`}</p>
+      {intro && <div key={intro.key} className={`intro${intro.boss ? ' boss' : intro.line ? ' job' : ''}`}>
+        <p>{intro.boss ? (intro.act === FINAL_ACT ? 'Final act' : 'Tonight’s headliner') : intro.act > (place ? PLACES[place].nights.length : FINAL_ACT) ? 'Encore' : `${word} ${intro.act}`}</p>
         <h2>{intro.boss ?? intro.name}</h2>
         {intro.line && <p className="line-said">{intro.line}</p>}
       </div>}
