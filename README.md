@@ -30,7 +30,7 @@ Keys can be rebound in settings.
 
 Browsers connect to each other directly over WebRTC. [PeerJS](https://peerjs.com)'s free public server introduces them, and no game data goes through it. To test without it, run `npx peerjs --port 9000` and start the game with `VITE_BROKER=localhost:9000 npm run dev`.
 
-A crew's score earns everyone the tickets, but does not count as a personal record or feat.
+Everyone brings their own outfit and held item, and picks their own props. A crew's score earns everyone the tickets, but does not count as a personal record or feat.
 
 ## Code map
 

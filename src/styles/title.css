@@ -50,10 +50,25 @@
   .title-go { gap: 16px; }
   .play { font-size: 21vw; }
   .title-as { font-size: 19px; min-width: 0; }
-  .title-nav { display: grid; grid-template-columns: auto auto; justify-items: start; column-gap: 12px; }
-  .title-nav .line { font-size: 27px; min-height: 44px; gap: 8px; }
+  .title-nav { display: grid; grid-template-columns: auto auto; justify-content: space-between; justify-items: start; column-gap: min(10px, 1.6vw); }
+  .title-nav .line { font-size: min(27px, 5.6vw); min-height: 44px; gap: 8px; }
   .title-nav em { display: none; } .title-nav .line { white-space: nowrap; }
-  .title-nav .ticket { font-size: 18px; }
+  .title-nav .ticket { font-size: min(18px, 3.7vw); }
+}
+/* Small phones held upright: everything gives a little so that the whole menu fits. */
+@media (max-width: 700px) and (max-height: 700px) and (orientation: portrait) {
+  .title-name { margin-top: 24px; }
+  .title-name .lockup-word { font-size: 21vw; }
+  .title-name .lockup-word + .lockup-word { font-size: 13.800vw; }
+  .title-crest canvas { width: 64px !important; height: 64px !important; }
+  .title-crest { margin-top: 2vw; }
+  .title-crest p { font-size: 18px; }
+  .title-foot, .title-go { gap: 10px; }
+  .play { font-size: 17vw; }
+  .title-nav .line { min-height: 40px; padding-block: 4px; }
+}
+@media (max-height: 680px) and (min-width: 701px) {
+  .title-nav { display: grid; grid-template-columns: auto auto; justify-items: start; column-gap: 26px; }
 }
 @media (max-height: 520px) {
   .title-name { margin-top: 18px; }
@@ -61,11 +76,11 @@
   .title-crest canvas { width: 58px !important; height: 58px !important; }
   .title-crest { margin-top: -6px; }
   .title-crest p { font-size: 19px; }
-  .title-foot { align-items: flex-end; }
+  .title-foot { align-items: flex-end; gap: min(24px, 1.8vw); }
   .title-go { flex-direction: row; align-items: flex-end; gap: 14px; }
   .play { font-size: 60px; }
   .title-as { font-size: 18px; }
-  .title-nav { display: grid; grid-template-columns: auto auto; column-gap: 22px; }
-  .title-nav .line { font-size: 23px; padding: 7px 2px; }
-  .title-nav .line { white-space: nowrap; gap: 8px; } .title-nav em { display: none; } .title-nav .ticket { font-size: 17px; }
+  .title-nav { display: grid; grid-template-columns: auto auto; column-gap: min(22px, 2vw); }
+  .title-nav .line { font-size: min(23px, 2.7vw); padding: 7px 2px; }
+  .title-nav .line { white-space: nowrap; gap: min(8px, .9vw); } .title-nav em { display: none; } .title-nav .ticket { font-size: min(17px, 2vw); }
 }
