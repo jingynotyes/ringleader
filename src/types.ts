@@ -70,6 +70,9 @@ export type MutatorId = 'giants' | 'tiny' | 'speedy' | 'oneHat' | 'dark' | 'wild
 
 export type RibbonId = 'classic' | 'mustard' | 'mint' | 'licorice' | 'candy' | 'gold' | 'rainbow';
 
+/** What one player brings to a show with friends. */
+export interface PartyMember { char: CharacterId; ribbon: RibbonId; /** props they have unlocked */ pool: PropId[] }
+
 export interface RunConfig {
   char: CharacterId;
   ribbon: RibbonId;
@@ -83,6 +86,8 @@ export interface RunConfig {
   startProps: PropId[];
   /** show first-run coaching prompts */
   tutorial: boolean;
+  /** everyone else in the world, in seat order. The player whose computer runs the show is not listed. */
+  party?: PartyMember[];
 }
 
 export interface HandResult {
